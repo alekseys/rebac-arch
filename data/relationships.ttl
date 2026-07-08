@@ -1,0 +1,95 @@
+@prefix :     <http://rebac.demo/> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+#
+# Subbed-out v-team / project / document relationship graph.
+# In production these triples would be emitted by an upstream KG ingestion
+# pipeline (SharePoint ACLs, HR, project management).
+#
+# Sensitivity tiers (3-tier data sensitivity model):
+#   1 = public        2 = internal       3 = restricted
+#
+# Principal identifiers in this POC use friendly names. The API maps the
+# Entra `oid` claim onto these names via the OID_MAP env var. For a real
+# deployment, replace these with Entra object IDs.
+#
+
+#### Principals ##############################################################
+
+:alice
+    a :User ;
+    rdfs:label "Alice Anderson" ;
+    :memberOf :vteam-atlas ;
+    :clearance 2 .
+
+:bob
+    a :User ;
+    rdfs:label "Bob Baker" ;
+    :memberOf :vteam-atlas , :vteam-orion ;
+    :clearance 3 .
+
+:carol
+    a :User ;
+    rdfs:label "Carol Chen" ;
+    :memberOf :vteam-orion ;
+    :clearance 1 .
+
+:sp-readonly
+    a :ServicePrincipal ;
+    rdfs:label "Read-Only Service Principal" ;
+    :memberOf :vteam-atlas ;
+    :clearance 1 .
+
+:sp-admin
+    a :ServicePrincipal ;
+    rdfs:label "Admin Service Principal" ;
+    :clearance 3 .
+
+:sp-outsider
+    a :ServicePrincipal ;
+    rdfs:label "Unaffiliated Service Principal" ;
+    :clearance 1 .
+
+#### V-Teams / Projects ######################################################
+
+:vteam-atlas
+    a :VTeam ;
+    rdfs:label "Project Atlas" .
+
+:vteam-orion
+    a :VTeam ;
+    rdfs:label "Project Orion" .
+
+#### Documents ###############################################################
+
+:doc-atlas-public
+    a :Document ;
+    rdfs:label "Atlas overview (public)" ;
+    :ownedBy :vteam-atlas ;
+    :sensitivity 1 .
+
+:doc-atlas-roadmap
+    a :Document ;
+    rdfs:label "Atlas roadmap (internal)" ;
+    :ownedBy :vteam-atlas ;
+    :sensitivity 2 .
+
+:doc-atlas-budget
+    a :Document ;
+    rdfs:label "Atlas FY26 budget (restricted)" ;
+    :ownedBy :vteam-atlas ;
+    :sensitivity 3 .
+
+:doc-orion-charter
+    a :Document ;
+    rdfs:label "Orion charter (internal)" ;
+    :ownedBy :vteam-orion ;
+    :sensitivity 2 .
+
+:doc-orion-incident
+    a :Document ;
+    rdfs:label "Orion incident postmortem (restricted)" ;
+    :ownedBy :vteam-orion ;
+    :sensitivity 3 .

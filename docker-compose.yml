@@ -1,0 +1,44 @@
+# Local dev: brings up Fuseki + OPA + API on a shared network.
+# In ACA the API and OPA share a pod (sidecar); compose runs them as
+# separate services for visibility.
+services:
+  fuseki:
+    build:
+      context: .
+      dockerfile: services/fuseki/Dockerfile
+    ports:
+      - "3030:3030"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3030/$$/ping || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  opa:
+    build:
+      context: .
+      dockerfile: services/opa/Dockerfile
+    ports:
+      - "8181:8181"
+    healthcheck:
+      test: ["CMD", "/opa", "version"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      FUSEKI_URL: http://fuseki:3030/ds/sparql
+      OPA_URL: http://opa:8181
+      AUTH_MODE: dev
+      REFRESH_SECONDS: "15"
+    depends_on:
+      fuseki:
+        condition: service_healthy
+      opa:
+        condition: service_started

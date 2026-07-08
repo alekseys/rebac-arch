@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ReBAC POC</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  .allow { background-color: #dcfce7; color: #166534; }
+  .deny  { background-color: #fee2e2; color: #991b1b; }
+  .pill  { padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
+
+  .tab-btn { padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 500; color: #cbd5e1; cursor: pointer; }
+  .tab-btn:hover { color: white; }
+  .tab-btn.active { background-color: #1e293b; color: white; }
+
+  .arch-node { cursor: pointer; transition: all 0.15s ease; border: 2px solid #cbd5e1; background: white; }
+  .arch-node:hover { border-color: #0ea5e9; box-shadow: 0 4px 12px rgba(14,165,233,0.15); }
+  .arch-node.active { border-color: #0ea5e9; background: #f0f9ff; box-shadow: 0 4px 12px rgba(14,165,233,0.25); }
+  .arch-edge { color: #94a3b8; font-size: 11px; text-align: center; padding: 4px 0; }
+  .arch-zone { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 16px; background: rgba(241,245,249,0.5); }
+
+  .triple-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; padding: 6px 0; }
+  .triple-arrow { color: #94a3b8; font-size: 11px; text-align: center; padding: 0 8px; border-top: 1px dashed #cbd5e1; }
+  .node-pill { display: inline-block; padding: 4px 10px; border-radius: 6px; font-size: 12px; }
+  .node-principal { background: #dbeafe; color: #1e40af; }
+  .node-team      { background: #fef3c7; color: #92400e; }
+  .node-doc       { background: #e0e7ff; color: #3730a3; }
+  .node-tier      { background: #f3e8ff; color: #6b21a8; }
+
+  .trace-step { border-left: 3px solid #cbd5e1; padding: 8px 12px; margin-bottom: 8px; background: #f8fafc; }
+  .trace-step.pass { border-left-color: #10b981; background: #f0fdf4; }
+  .trace-step.fail { border-left-color: #ef4444; background: #fef2f2; }
+  .trace-step.skip { border-left-color: #94a3b8; background: #f1f5f9; opacity: 0.7; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+<header class="bg-slate-900 text-white">
+  <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+    <div>
+      <h1 class="text-xl font-semibold">ReBAC POC</h1>
+      <p class="text-xs text-slate-400">FastAPI PEP &middot; OPA PDP &middot; Apache Jena Fuseki &middot; TTL-seeded graph</p>
+    </div>
+    <div id="health" class="text-xs text-slate-300"></div>
+  </div>
+  <nav class="max-w-7xl mx-auto px-6 pb-3 flex gap-2">
+    <button class="tab-btn active" data-tab="playground">Playground</button>
+    <button class="tab-btn" data-tab="architecture">Architecture</button>
+    <button class="tab-btn" data-tab="graph-opa">Graph &amp; OPA</button>
+  </nav>
+</header>
+
+<main class="max-w-7xl mx-auto px-6 py-8">
+
+<!-- ====================== TAB: Playground ====================== -->
+<div id="tab-playground" class="tab-pane grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+  <section class="lg:col-span-4 bg-white rounded-lg shadow-sm border border-slate-200 p-5">
+    <h2 class="text-sm font-semibold text-slate-500 uppercase mb-3">Identity (caller)</h2>
+    <label class="block text-xs text-slate-500 mb-1">Persona</label>
+    <select id="persona" class="w-full border rounded px-2 py-1.5 text-sm mb-3"></select>
+    <div class="grid grid-cols-3 gap-2 text-xs">
+      <div><div class="text-slate-400">id</div><div id="p-id" class="font-mono"></div></div>
+      <div><div class="text-slate-400">roles</div><div id="p-roles" class="font-mono"></div></div>
+      <div><div class="text-slate-400">clearance</div><div id="p-clearance" class="font-mono"></div></div>
+    </div>
+    <hr class="my-4" />
+    <h3 class="text-xs font-semibold text-slate-500 uppercase mb-2">Membership from graph</h3>
+    <div id="p-teams" class="text-xs font-mono text-slate-600">—</div>
+    <hr class="my-4" />
+    <button id="refresh-graph" class="text-xs text-blue-600 hover:underline">Refresh graph snapshot</button>
+  </section>
+
+  <section class="lg:col-span-8 bg-white rounded-lg shadow-sm border border-slate-200 p-5">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-sm font-semibold text-slate-500 uppercase">Documents the caller can read</h2>
+      <span id="doc-count" class="text-xs text-slate-400"></span>
+    </div>
+    <div id="doc-list" class="space-y-2"></div>
+  </section>
+
+  <section class="lg:col-span-6 bg-white rounded-lg shadow-sm border border-slate-200 p-5">
+    <h2 class="text-sm font-semibold text-slate-500 uppercase mb-3">Authorize an action</h2>
+    <div class="grid grid-cols-2 gap-3 mb-3">
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Action</label>
+        <select id="action" class="w-full border rounded px-2 py-1.5 text-sm">
+          <option>read</option><option>write</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Resource</label>
+        <select id="resource" class="w-full border rounded px-2 py-1.5 text-sm"></select>
+      </div>
+    </div>
+    <button id="check" class="w-full bg-slate-900 text-white text-sm py-2 rounded hover:bg-slate-700">Ask OPA</button>
+    <div id="decision" class="mt-4"></div>
+  </section>
+
+  <section class="lg:col-span-6 bg-white rounded-lg shadow-sm border border-slate-200 p-5">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-sm font-semibold text-slate-500 uppercase">Decision log</h2>
+      <button id="clear-log" class="text-xs text-blue-600 hover:underline">clear</button>
+    </div>
+    <div id="log" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
+  </section>
+</div>
+
+<!-- ====================== TAB: Architecture ====================== -->
+<div id="tab-architecture" class="tab-pane hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+  <section class="lg:col-span-8 bg-white rounded-lg shadow-sm border border-slate-200 p-6">
+    <h2 class="text-sm font-semibold text-slate-500 uppercase mb-1">Architecture</h2>
+    <p class="text-xs text-slate-500 mb-6">Click any component to see its role.</p>
+
+    <div class="flex justify-center">
+      <div class="arch-node rounded-lg p-3 w-64 text-center" data-arch="caller">
+        <div class="text-xs text-slate-400 uppercase">Caller</div>
+        <div class="font-medium">Browser / curl / agent</div>
+      </div>
+    </div>
+    <div class="arch-edge">HTTPS</div>
+
+    <div class="flex justify-center">
+      <div class="arch-node rounded-lg p-3 w-64 text-center" data-arch="apim">
+        <div class="text-xs text-slate-400 uppercase">Gateway</div>
+        <div class="font-medium">Azure API Management</div>
+        <div class="text-xs text-slate-500 mt-1">rate-limit · inject secret</div>
+      </div>
+    </div>
+    <div class="arch-edge">HTTPS + X-Gateway-Secret</div>
+
+    <div class="arch-zone mt-2">
+      <div class="text-xs text-slate-500 mb-3 text-center">Container Apps Environment</div>
+      <div class="grid grid-cols-2 gap-6">
+        <div>
+          <div class="arch-node rounded-lg p-3 mb-2 text-center" data-arch="api">
+            <div class="text-xs text-slate-400 uppercase">PEP</div>
+            <div class="font-medium">FastAPI</div>
+            <div class="text-xs text-slate-500 mt-1">guards routes · enriches principal</div>
+          </div>
+          <div class="arch-edge">localhost</div>
+          <div class="arch-node rounded-lg p-3 text-center" data-arch="opa">
+            <div class="text-xs text-slate-400 uppercase">PDP</div>
+            <div class="font-medium">OPA sidecar</div>
+            <div class="text-xs text-slate-500 mt-1">evaluates rebac.rego</div>
+          </div>
+        </div>
+        <div class="flex flex-col">
+          <div class="arch-edge">SPARQL pull every 30s</div>
+          <div class="arch-node rounded-lg p-3 text-center flex-1" data-arch="fuseki">
+            <div class="text-xs text-slate-400 uppercase">Graph store</div>
+            <div class="font-medium">Apache Jena Fuseki</div>
+            <div class="text-xs text-slate-500 mt-1">TTL-seeded · in-memory</div>
+          </div>
+          <div class="text-xs text-slate-400 text-center mt-2 italic">internal ingress only</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-6 flex justify-center">
+      <div class="arch-node rounded-lg p-3 w-64 text-center bg-slate-50" data-arch="entra">
+        <div class="text-xs text-slate-400 uppercase">Identity (optional)</div>
+        <div class="font-medium">Microsoft Entra ID</div>
+        <div class="text-xs text-slate-500 mt-1">JWT validation · appRoles</div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="lg:col-span-4 bg-white rounded-lg shadow-sm border border-slate-200 p-5 sticky top-4 self-start">
+    <div id="arch-detail">
+      <div class="text-sm text-slate-400 italic">Click a component to see its role.</div>
+    </div>
+  </aside>
+</div>
+
+<!-- ====================== TAB: Graph &amp; OPA ====================== -->
+<div id="tab-graph-opa" class="tab-pane hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+  <section class="lg:col-span-7 bg-white rounded-lg shadow-sm border border-slate-200 p-5">
+    <h2 class="text-sm font-semibold text-slate-500 uppercase mb-1">RDF graph (live from Fuseki)</h2>
+    <p class="text-xs text-slate-500 mb-4">
+      Triples come from <code>data/relationships.ttl</code>. OPA pulls them every 30s and caches as <code>data.graph.*</code>.
+    </p>
+
+    <h3 class="text-xs font-semibold text-slate-500 uppercase mt-4 mb-2">Principals &rarr; teams</h3>
+    <div id="g-member-of" class="space-y-1"></div>
+
+    <h3 class="text-xs font-semibold text-slate-500 uppercase mt-5 mb-2">Principals &rarr; clearance</h3>
+    <div id="g-clearance" class="space-y-1"></div>
+
+    <h3 class="text-xs font-semibold text-slate-500 uppercase mt-5 mb-2">Docs &rarr; owning team &amp; sensitivity</h3>
+    <div id="g-docs" class="space-y-1"></div>
+  </section>
+
+  <section class="lg:col-span-5 bg-white rounded-lg shadow-sm border border-slate-200 p-5">
+    <h2 class="text-sm font-semibold text-slate-500 uppercase mb-1">How OPA decides</h2>
+    <p class="text-xs text-slate-500 mb-3">Pick an input, watch the policy walk the graph.</p>
+
+    <div class="grid grid-cols-3 gap-2 mb-3">
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Principal</label>
+        <select id="t-principal" class="w-full border rounded px-2 py-1.5 text-xs"></select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Action</label>
+        <select id="t-action" class="w-full border rounded px-2 py-1.5 text-xs">
+          <option>read</option><option>write</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Resource</label>
+        <select id="t-resource" class="w-full border rounded px-2 py-1.5 text-xs"></select>
+      </div>
+    </div>
+    <button id="trace-run" class="w-full bg-slate-900 text-white text-sm py-2 rounded hover:bg-slate-700">Trace decision</button>
+
+    <div id="trace-out" class="mt-4 text-xs"></div>
+
+    <details class="mt-5 text-xs text-slate-600">
+      <summary class="cursor-pointer text-slate-500 uppercase font-semibold">Raw OPA <code>data.graph</code></summary>
+      <pre id="raw-graph" class="mt-2 bg-slate-900 text-emerald-200 p-3 rounded overflow-x-auto max-h-64"></pre>
+    </details>
+  </section>
+</div>
+
+</main>
+
+<footer class="text-center text-xs text-slate-400 py-6">
+  Decisions are evaluated by OPA against TTL data served by Fuseki. Edit
+  <code>data/relationships.ttl</code> and redeploy Fuseki to change behavior.
+</footer>
+
+<script>
+const PERSONAS = [
+  { id: "alice",       label: "Alice (TeamMember, vteam-atlas, clearance 2)",      roles: ["TeamMember"], clearance: 2 },
+  { id: "bob",         label: "Bob (TeamMember, both teams, clearance 3)",         roles: ["TeamMember"], clearance: 3 },
+  { id: "carol",       label: "Carol (TeamMember, vteam-orion, clearance 1)",      roles: ["TeamMember"], clearance: 1 },
+  { id: "sp-readonly", label: "SP-readonly (ReadOnly, vteam-atlas, clearance 1)",  roles: ["ReadOnly"],   clearance: 1 },
+  { id: "sp-admin",    label: "SP-admin (Admin appRole, clearance 3)",             roles: ["Admin"],      clearance: 3 },
+  { id: "sp-outsider", label: "SP-outsider (no team, clearance 1)",                roles: ["ReadOnly"],   clearance: 1 },
+];
+
+const ARCH_DOCS = {
+  caller: {
+    title: "Caller",
+    role: "Any HTTP client — a browser running this UI, a curl invocation, or an autonomous agent.",
+    notes: [
+      "Standard HTTPS; no client cert / mTLS in this POC.",
+      "In dev mode, identity is asserted via X-Principal-* headers (trusted because APIM is in front).",
+      "In production, the caller acquires an Entra ID token and sends it as Bearer.",
+    ],
+  },
+  apim: {
+    title: "Azure API Management",
+    role: "Public-facing gateway. Rate-limits abuse and prevents direct ACA bypass by injecting a shared secret on every forwarded request.",
+    notes: [
+      "Consumption tier, ~$3.50 per million calls.",
+      "Policy: rate-limit 60 calls/min (global), set X-Gateway-Secret = {{named-value}}.",
+      "Anonymous public access (subscriptionRequired = false). Real auth lives in the app.",
+    ],
+  },
+  api: {
+    title: "FastAPI (Policy Enforcement Point)",
+    role: "Receives requests, extracts caller identity, enriches with graph-backed attributes, asks OPA for a decision, and enforces it.",
+    notes: [
+      "Routes: /authorize, /documents, /documents/{id}, /graph, /healthz.",
+      "Middleware rejects any request missing X-Gateway-Secret (except /healthz).",
+      "Pulls a fresh graph snapshot from Fuseki every 30s and pushes it into OPA as data.graph.",
+      "Enriches principal.clearance from the graph so the JWT/token never has to carry it.",
+    ],
+  },
+  opa: {
+    title: "Open Policy Agent (Policy Decision Point)",
+    role: "Stateless policy engine. Evaluates rebac.rego against the input and cached graph data.",
+    notes: [
+      "Runs as a sidecar bound to 127.0.0.1:8181 — unreachable from outside the API container.",
+      "Receives policy via REST upload at PEP startup; receives data via PUT /v1/data/graph on each sync.",
+      "Returns { allow, reason, diagnostics } per decision. Sub-millisecond latency.",
+      "Single source of truth for authorization logic; swappable without redeploying the PEP.",
+    ],
+  },
+  fuseki: {
+    title: "Apache Jena Fuseki (Triplestore)",
+    role: "Holds the RDF graph of principals, teams, documents, ownership, and sensitivity tiers. Speaks SPARQL.",
+    notes: [
+      "Stand-in for a production KG ingestion pipeline (SharePoint ACLs, HR, project management).",
+      "In-memory dataset; TTL is baked into the container image, so a redeploy reverts edits.",
+      "Internal ingress only — reachable from the API container, never from the internet.",
+      "Could be swapped for any SPARQL endpoint (Neptune, Stardog, GraphDB) without policy changes.",
+    ],
+  },
+  entra: {
+    title: "Microsoft Entra ID (optional)",
+    role: "Authoritative identity provider. Issues JWTs with appRole claims (ReadOnly, TeamMember, Admin).",
+    notes: [
+      "Multi-tenant app reg lets any MSFT employee call the API.",
+      "PEP validates the token via the tenant's JWKS, then maps token.oid → TTL principal id.",
+      "Currently bypassed: the app runs in AUTH_MODE=dev with X-Principal-* headers.",
+      "Flip AUTH_MODE=entra + populate OID_MAP to enable.",
+    ],
+  },
+};
+
+const $ = (id) => document.getElementById(id);
+const personaSel = $("persona");
+const resourceSel = $("resource");
+let currentGraph = {};
+
+function headers() {
+  const p = PERSONAS.find(x => x.id === personaSel.value);
+  return {
+    "X-Principal-Id":        p.id,
+    "X-Principal-Roles":     p.roles.join(","),
+    "X-Principal-Clearance": String(p.clearance),
+    "Content-Type":          "application/json",
+  };
+}
+function selectedPersona() { return PERSONAS.find(x => x.id === personaSel.value); }
+
+// ---------- Tab switching ----------
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".tab-pane").forEach(p => p.classList.add("hidden"));
+    $("tab-" + btn.dataset.tab).classList.remove("hidden");
+    if (btn.dataset.tab === "graph-opa") renderGraphTab();
+  };
+});
+
+// ---------- Architecture tab ----------
+document.querySelectorAll("[data-arch]").forEach(node => {
+  node.onclick = () => {
+    document.querySelectorAll("[data-arch]").forEach(n => n.classList.remove("active"));
+    node.classList.add("active");
+    const d = ARCH_DOCS[node.dataset.arch];
+    $("arch-detail").innerHTML = `
+      <div class="text-xs text-slate-400 uppercase mb-1">Component</div>
+      <div class="text-lg font-semibold mb-3">${d.title}</div>
+      <p class="text-sm text-slate-700 mb-4">${d.role}</p>
+      <ul class="text-xs text-slate-600 space-y-2 list-disc pl-4">
+        ${d.notes.map(n => `<li>${n}</li>`).join("")}
+      </ul>
+    `;
+  };
+});
+
+// ---------- Playground ----------
+PERSONAS.forEach(p => {
+  const o = document.createElement("option");
+  o.value = p.id; o.textContent = p.label;
+  personaSel.appendChild(o);
+});
+personaSel.onchange = () => { renderPersona(); refreshDocs(); };
+$("check").onclick = doAuthz;
+$("clear-log").onclick = () => { $("log").innerHTML = ""; };
+$("refresh-graph").onclick = loadGraph;
+
+function renderPersona() {
+  const p = selectedPersona();
+  $("p-id").textContent = p.id;
+  $("p-roles").textContent = p.roles.join(", ");
+  $("p-clearance").textContent = p.clearance;
+  const teams = currentGraph?.member_of?.[p.id] ? Object.keys(currentGraph.member_of[p.id]) : [];
+  $("p-teams").textContent = teams.length ? teams.join(", ") : "(none)";
+}
+
+async function loadHealth() {
+  try {
+    const r = await fetch("/healthz");
+    const j = await r.json();
+    $("health").innerHTML =
+      `api: <span class="text-emerald-400">${j.api}</span> &middot; ` +
+      `opa: <span class="text-emerald-400">${j.opa}</span> &middot; ` +
+      `graph: ${j.graph.clearance ?? 0} principals / ${j.graph.owned_by ?? 0} docs`;
+  } catch (e) {
+    $("health").innerHTML = `<span class="text-red-400">api unreachable</span>`;
+  }
+}
+
+async function loadGraph() {
+  const r = await fetch("/graph");
+  currentGraph = await r.json();
+  const existing = resourceSel.value;
+  resourceSel.innerHTML = "";
+  $("t-resource").innerHTML = "";
+  for (const docId of Object.keys(currentGraph.owned_by || {})) {
+    const o = document.createElement("option");
+    o.value = docId;
+    o.textContent = `${docId} (tier ${currentGraph.sensitivity?.[docId] ?? "?"})`;
+    resourceSel.appendChild(o);
+    $("t-resource").appendChild(o.cloneNode(true));
+  }
+  if (existing) resourceSel.value = existing;
+  renderPersona();
+}
+
+async function refreshDocs() {
+  $("doc-list").innerHTML = `<div class="text-xs text-slate-400">checking…</div>`;
+  $("doc-count").textContent = "";
+  try {
+    const r = await fetch("/documents", { headers: headers() });
+    const j = await r.json();
+    $("doc-count").textContent = `${j.count} of ${Object.keys(currentGraph.owned_by || {}).length} visible`;
+    if (!j.results.length) {
+      $("doc-list").innerHTML = `<div class="text-sm text-slate-400 italic">No documents accessible.</div>`;
+      return;
+    }
+    $("doc-list").innerHTML = j.results.map(d => `
+      <div class="flex items-center justify-between border border-slate-200 rounded p-3">
+        <div>
+          <div class="text-sm font-medium">${d.title}</div>
+          <div class="text-xs font-mono text-slate-500">${d.id}</div>
+        </div>
+        <span class="pill allow">read allowed</span>
+      </div>
+    `).join("");
+  } catch (e) {
+    $("doc-list").innerHTML = `<div class="text-sm text-red-600">Error: ${e.message}</div>`;
+  }
+}
+
+async function doAuthz() {
+  const body = JSON.stringify({ action: $("action").value, resource: resourceSel.value });
+  const r = await fetch("/authorize", { method: "POST", headers: headers(), body });
+  const j = await r.json();
+  const cls = j.allow ? "allow" : "deny";
+  const label = j.allow ? "ALLOW" : "DENY";
+  $("decision").innerHTML = `
+    <div class="border rounded p-4 ${cls}">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="pill ${cls}">${label}</span>
+          <span class="ml-2 text-sm">${j.reason}</span>
+        </div>
+      </div>
+      <pre class="mt-3 text-xs bg-white/60 p-3 rounded overflow-x-auto">${JSON.stringify(j.diagnostics, null, 2)}</pre>
+    </div>
+  `;
+  const logEntry = document.createElement("div");
+  logEntry.className = "border-l-4 pl-2 py-1 " + (j.allow ? "border-emerald-500" : "border-red-500");
+  logEntry.innerHTML = `
+    <span class="font-mono">${selectedPersona().id}</span>
+    <span class="text-slate-400">→</span>
+    <span class="font-mono">${$("action").value} ${resourceSel.value}</span>
+    <span class="pill ${cls} ml-1">${label}</span>
+    <div class="text-slate-500 ml-3 mt-0.5">${j.reason}</div>
+  `;
+  $("log").prepend(logEntry);
+}
+
+// ---------- Graph &amp; OPA tab ----------
+function pill(cls, txt) { return `<span class="node-pill ${cls}">${txt}</span>`; }
+
+function renderGraphTab() {
+  $("raw-graph").textContent = JSON.stringify(currentGraph, null, 2);
+
+  const mo = currentGraph.member_of || {};
+  $("g-member-of").innerHTML = Object.keys(mo).sort().flatMap(p =>
+    Object.keys(mo[p]).map(t => `
+      <div class="triple-row text-xs">
+        <div class="text-right">${pill("node-principal", p)}</div>
+        <div class="triple-arrow">:memberOf</div>
+        <div>${pill("node-team", t)}</div>
+      </div>`)
+  ).join("") || `<div class="text-xs text-slate-400 italic">no triples</div>`;
+
+  const cl = currentGraph.clearance || {};
+  $("g-clearance").innerHTML = Object.keys(cl).sort().map(p => `
+    <div class="triple-row text-xs">
+      <div class="text-right">${pill("node-principal", p)}</div>
+      <div class="triple-arrow">:clearance</div>
+      <div>${pill("node-tier", "tier " + cl[p])}</div>
+    </div>`).join("");
+
+  const ob = currentGraph.owned_by || {};
+  const sn = currentGraph.sensitivity || {};
+  $("g-docs").innerHTML = Object.keys(ob).sort().map(d => `
+    <div class="triple-row text-xs">
+      <div class="text-right">${pill("node-doc", d)}</div>
+      <div class="triple-arrow">:ownedBy</div>
+      <div>${pill("node-team", ob[d])} &nbsp; ${pill("node-tier", "tier " + (sn[d] ?? "?"))}</div>
+    </div>`).join("");
+
+  $("t-principal").innerHTML = PERSONAS.map(p => `<option value="${p.id}">${p.id}</option>`).join("");
+}
+
+function step(state, title, detail) {
+  return `<div class="trace-step ${state}">
+    <div class="font-semibold">${title}</div>
+    <div class="text-slate-600 mt-0.5">${detail}</div>
+  </div>`;
+}
+
+async function runTrace() {
+  const pId = $("t-principal").value;
+  const action = $("t-action").value;
+  const resource = $("t-resource").value;
+  const persona = PERSONAS.find(x => x.id === pId);
+  const teams = currentGraph.member_of?.[pId] ? Object.keys(currentGraph.member_of[pId]) : [];
+  const clearance = currentGraph.clearance?.[pId];
+  const ownerTeam = currentGraph.owned_by?.[resource];
+  const sensitivity = currentGraph.sensitivity?.[resource];
+
+  const r = await fetch("/authorize", {
+    method: "POST",
+    headers: {
+      "X-Principal-Id":        pId,
+      "X-Principal-Roles":     persona.roles.join(","),
+      "X-Principal-Clearance": String(persona.clearance),
+      "Content-Type":          "application/json",
+    },
+    body: JSON.stringify({ action, resource }),
+  });
+  const decision = await r.json();
+
+  const steps = [];
+  const isAdmin = persona.roles.includes("Admin");
+
+  steps.push(step("pass",
+    "1. Build input doc",
+    `<code>{ principal: { id: "${pId}", roles: [${persona.roles.map(x => '"'+x+'"').join(", ")}], clearance: ${persona.clearance} }, action: "${action}", resource: "${resource}" }</code>`));
+
+  if (isAdmin) {
+    steps.push(step("pass",
+      "2. Rule: Admin appRole short-circuit",
+      `Principal has <code>Admin</code> in roles &rArr; <strong>allow</strong>. Stops here.`));
+  } else {
+    steps.push(step("skip",
+      "2. Rule: Admin appRole short-circuit",
+      `Principal roles = [${persona.roles.join(", ")}]; no <code>Admin</code> &rArr; skip.`));
+
+    const memberOk = teams.includes(ownerTeam);
+    const clearanceOk = clearance >= sensitivity;
+    const actionOk = action === "read" || (action === "write" && persona.roles.includes("TeamMember"));
+
+    steps.push(step(memberOk ? "pass" : "fail",
+      "3. Lookup: resource owner",
+      `<code>data.graph.owned_by["${resource}"]</code> = <code>${ownerTeam}</code>.
+       Principal teams: <code>[${teams.join(", ") || "—"}]</code>.
+       ${memberOk ? "Member of owning team ✓" : "Not a member of owning team ✗"}`));
+
+    steps.push(step(clearanceOk ? "pass" : "fail",
+      "4. Lookup: clearance vs sensitivity",
+      `<code>data.graph.clearance["${pId}"]</code> = <code>${clearance}</code>.
+       <code>data.graph.sensitivity["${resource}"]</code> = <code>${sensitivity}</code>.
+       ${clearanceOk ? `${clearance} ≥ ${sensitivity} ✓` : `${clearance} &lt; ${sensitivity} ✗`}`));
+
+    steps.push(step(actionOk ? "pass" : "fail",
+      "5. Action gate",
+      action === "read"
+        ? `read &rArr; any role passes ✓`
+        : (persona.roles.includes("TeamMember")
+            ? `write + TeamMember role ✓`
+            : `write requires TeamMember role; have [${persona.roles.join(", ")}] ✗`)));
+
+    const overall = memberOk && clearanceOk && actionOk;
+    steps.push(step(overall ? "pass" : "fail",
+      "6. Rule result",
+      overall
+        ? "All three predicates true &rArr; <strong>allow</strong> (member of owning v-team with sufficient clearance)."
+        : "One or more predicates false &rArr; this rule does not match."));
+  }
+
+  steps.push(step(decision.allow ? "pass" : "fail",
+    "Final decision from OPA",
+    `<span class="pill ${decision.allow ? "allow" : "deny"}">${decision.allow ? "ALLOW" : "DENY"}</span>
+     &nbsp;${decision.reason}`));
+
+  $("trace-out").innerHTML = steps.join("");
+}
+
+$("trace-run").onclick = runTrace;
+
+// ---------- Boot ----------
+(async () => {
+  await loadHealth();
+  await loadGraph();
+  await refreshDocs();
+})();
+setInterval(loadHealth, 15000);
+</script>
+</body>
+</html>

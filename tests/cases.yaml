@@ -1,0 +1,73 @@
+# Eval cases for the ReBAC POC.
+#
+# Run with:  pytest tests/test_authz.py
+#
+# Each case is exercised against the live API in `dev` auth mode
+# (X-Principal-* headers). Same matrix is also exercised by
+# policy/rebac_test.rego against OPA directly.
+
+- name: alice_reads_atlas_roadmap
+  principal: { id: alice, roles: [TeamMember], clearance: 2 }
+  action: read
+  resource: doc-atlas-roadmap
+  expected: allow
+
+- name: alice_reads_atlas_public
+  principal: { id: alice, roles: [TeamMember], clearance: 2 }
+  action: read
+  resource: doc-atlas-public
+  expected: allow
+
+- name: alice_reads_atlas_budget_clearance_deny
+  principal: { id: alice, roles: [TeamMember], clearance: 2 }
+  action: read
+  resource: doc-atlas-budget
+  expected: deny
+
+- name: alice_reads_orion_charter_membership_deny
+  principal: { id: alice, roles: [TeamMember], clearance: 2 }
+  action: read
+  resource: doc-orion-charter
+  expected: deny
+
+- name: bob_reads_atlas_budget_allow
+  principal: { id: bob, roles: [TeamMember], clearance: 3 }
+  action: read
+  resource: doc-atlas-budget
+  expected: allow
+
+- name: bob_reads_orion_incident_allow
+  principal: { id: bob, roles: [TeamMember], clearance: 3 }
+  action: read
+  resource: doc-orion-incident
+  expected: allow
+
+- name: carol_reads_orion_charter_clearance_deny
+  principal: { id: carol, roles: [TeamMember], clearance: 1 }
+  action: read
+  resource: doc-orion-charter
+  expected: deny
+
+- name: sp_readonly_reads_atlas_public_allow
+  principal: { id: sp-readonly, roles: [ReadOnly], clearance: 1 }
+  action: read
+  resource: doc-atlas-public
+  expected: allow
+
+- name: sp_readonly_writes_atlas_public_action_deny
+  principal: { id: sp-readonly, roles: [ReadOnly], clearance: 1 }
+  action: write
+  resource: doc-atlas-public
+  expected: deny
+
+- name: sp_admin_writes_orion_incident_admin_override
+  principal: { id: sp-admin, roles: [Admin], clearance: 3 }
+  action: write
+  resource: doc-orion-incident
+  expected: allow
+
+- name: sp_outsider_reads_atlas_public_membership_deny
+  principal: { id: sp-outsider, roles: [ReadOnly], clearance: 1 }
+  action: read
+  resource: doc-atlas-public
+  expected: deny

@@ -1,0 +1,20 @@
+# Don't ship build/dev artifacts in the remote-build context.
+.git/
+.gitignore
+.azure/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+azd-up*.log
+.env
+.env.local
+.vscode/
+.idea/
+README.md
+docker-compose.yml
+tests/
+scripts/
+infra/main.json
