@@ -106,3 +106,54 @@ test_carol_reads_atlas_roadmap_deny_membership if {
 		"resource": "doc-atlas-roadmap",
 	} with data.graph as graph
 }
+
+# ---- reason-string tests ---------------------------------------------------
+
+test_reason_admin_short_circuit if {
+	rebac.reason == "allow: admin appRole" with input as {
+		"principal": {"id": "sp-admin", "roles": ["Admin"], "clearance": 3},
+		"action": "write",
+		"resource": "doc-atlas-budget",
+	} with data.graph as graph
+}
+
+test_reason_full_rebac_allow if {
+	rebac.reason == "allow: member of owning v-team with sufficient clearance" with input as {
+		"principal": {"id": "alice", "roles": ["TeamMember"], "clearance": 2},
+		"action": "read",
+		"resource": "doc-atlas-roadmap",
+	} with data.graph as graph
+}
+
+test_reason_membership_deny if {
+	rebac.reason == "deny: principal is not a member of the resource's owning v-team" with input as {
+		"principal": {"id": "carol", "roles": ["TeamMember"], "clearance": 1},
+		"action": "read",
+		"resource": "doc-atlas-roadmap",
+	} with data.graph as graph
+}
+
+test_reason_clearance_deny if {
+	rebac.reason == "deny: principal clearance below resource sensitivity" with input as {
+		"principal": {"id": "alice", "roles": ["TeamMember"], "clearance": 2},
+		"action": "read",
+		"resource": "doc-atlas-budget",
+	} with data.graph as graph
+}
+
+# When BOTH membership and clearance fail, membership wins (checked first).
+test_reason_membership_beats_clearance if {
+	rebac.reason == "deny: principal is not a member of the resource's owning v-team" with input as {
+		"principal": {"id": "carol", "roles": ["TeamMember"], "clearance": 1},
+		"action": "read",
+		"resource": "doc-atlas-budget",
+	} with data.graph as graph
+}
+
+test_reason_action_gate_deny if {
+	rebac.reason == "deny: write action requires the TeamMember role" with input as {
+		"principal": {"id": "sp-readonly", "roles": ["ReadOnly"], "clearance": 1},
+		"action": "write",
+		"resource": "doc-atlas-public",
+	} with data.graph as graph
+}
