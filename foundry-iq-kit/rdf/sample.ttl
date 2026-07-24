@@ -1,0 +1,22 @@
+# Sample RDF loaded into Fuseki on first deploy so the knowledge source isn't empty.
+# Replace the files in this rdf/ folder with your own .ttl data, then re-run deploy
+# (or load-rdf) to load them. See README.md.
+
+@prefix :     <http://example.org/kit#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+:Alice a :Person ;
+    rdfs:label "Alice" ;
+    :knows :Bob ;
+    :worksAt :Contoso .
+
+:Bob a :Person ;
+    rdfs:label "Bob" ;
+    :knows :Alice ;
+    :worksAt :Fabrikam .
+
+:Contoso a :Company ;
+    rdfs:label "Contoso" .
+
+:Fabrikam a :Company ;
+    rdfs:label "Fabrikam" .

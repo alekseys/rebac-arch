@@ -1,6 +1,6 @@
 # Minimal OPA server image. No policy or data baked in; the API uploads
 # the policy via REST at startup and refreshes `data.graph` from Fuseki.
-FROM openpolicyagent/opa:1.18.1
+FROM openpolicyagent/opa:1.18.2
 
 EXPOSE 8181
 

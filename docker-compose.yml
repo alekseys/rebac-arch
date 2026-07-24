@@ -6,10 +6,12 @@ services:
     build:
       context: .
       dockerfile: services/fuseki/Dockerfile
+    # Local demo: in-memory dataset loaded from the baked TTL (source of truth).
+    command: ["./fuseki-server", "--file=/staging/relationships.ttl", "--update", "/ds"]
     ports:
       - "3030:3030"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3030/$$/ping || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3030/$$/ping || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -31,7 +33,7 @@ services:
       context: .
       dockerfile: services/api/Dockerfile
     ports:
-      - "8000:8000"
+      - "8080:8000"
     environment:
       FUSEKI_URL: http://fuseki:3030/ds/sparql
       OPA_URL: http://opa:8181

@@ -2,7 +2,7 @@
 
 Drives the live API in `dev` auth mode via X-Principal-* headers. Run with:
 
-    API_BASE=http://localhost:8000 pytest -v tests/
+    API_BASE=http://localhost:8080 pytest -v tests/
 
 or against ACA:
 
@@ -18,7 +18,7 @@ import httpx
 import pytest
 import yaml
 
-API_BASE = os.environ.get("API_BASE", "http://localhost:8000").rstrip("/")
+API_BASE = os.environ.get("API_BASE", "http://localhost:8080").rstrip("/")
 CASES = yaml.safe_load((Path(__file__).parent / "cases.yaml").read_text(encoding="utf-8"))
 
 

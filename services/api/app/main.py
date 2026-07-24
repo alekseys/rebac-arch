@@ -24,7 +24,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from pythonjsonlogger import jsonlogger
+from pythonjsonlogger.json import JsonFormatter
 
 from .auth import Principal, extract_principal
 from .config import settings
@@ -33,7 +33,7 @@ from .opa import OpaClient
 
 logger = logging.getLogger()
 handler = logging.StreamHandler()
-handler.setFormatter(jsonlogger.JsonFormatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+handler.setFormatter(JsonFormatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
 logger.handlers = [handler]
 logger.setLevel(logging.INFO)
 log = logging.getLogger("rebac.api")

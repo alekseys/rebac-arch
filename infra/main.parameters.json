@@ -16,6 +16,27 @@
     },
     "gatewaySecret": {
       "value": "${GATEWAY_SECRET=}"
+    },
+    "mcpImageName": {
+      "value": "${MCP_IMAGE_NAME=}"
+    },
+    "mcpApiKey": {
+      "value": "${MCP_API_KEY=}"
+    },
+    "fusekiAdminPassword": {
+      "value": "${FUSEKI_ADMIN_PASSWORD=}"
+    },
+    "datasetName": {
+      "value": "${REBAC_DATASET=ds}"
+    },
+    "deployFoundry": {
+      "value": "${DEPLOY_FOUNDRY=false}"
+    },
+    "foundryAccountName": {
+      "value": "${FOUNDRY_ACCOUNT_NAME=}"
+    },
+    "foundryProjectName": {
+      "value": "${FOUNDRY_PROJECT_NAME=fiq-project}"
     }
   }
 }

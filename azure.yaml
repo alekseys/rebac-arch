@@ -24,3 +24,27 @@ services:
       path: services/fuseki/Dockerfile
       context: .
       remoteBuild: true
+
+# Fuseki runs our custom Apache Jena Fuseki 6.1.0 image (built above) with a
+# persistent TDB2 dataset on Azure Files (provisioned in Bicep). mcp-jena is
+# built from its upstream git repo by the postdeploy hook (az acr build).
+
+hooks:
+  preprovision:
+    posix:
+      shell: sh
+      run: ./scripts/azd/preprovision.sh
+      interactive: false
+    windows:
+      shell: pwsh
+      run: ./scripts/azd/preprovision.ps1
+      interactive: false
+  postdeploy:
+    posix:
+      shell: sh
+      run: ./scripts/azd/postdeploy.sh
+      interactive: false
+    windows:
+      shell: pwsh
+      run: ./scripts/azd/postdeploy.ps1
+      interactive: false

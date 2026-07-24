@@ -1,0 +1,7 @@
+event: message
+data: {"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"mcp-jena","version":"1.0.1"}},"jsonrpc":"2.0","id":1}
+
+init_exit=0 elapsed=1529ms
+sid=c0416e87-56f4-4ecb-b99e-41f0f648eafc
+call_exit=28 elapsed=20095ms
+call_body=

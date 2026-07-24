@@ -20,6 +20,29 @@ param fusekiImageName string = ''
 @secure()
 param gatewaySecret string = ''
 
+@description('mcp-jena image ref. Empty on first deploy; the postdeploy hook builds it and updates the app.')
+param mcpImageName string = ''
+
+@description('API key remote MCP clients (Foundry IQ) must present. Supplied by the preprovision hook.')
+@secure()
+param mcpApiKey string = ''
+
+@description('Fuseki admin password (internal only). Supplied by the preprovision hook.')
+@secure()
+param fusekiAdminPassword string = ''
+
+@description('Fuseki dataset name shared by the API and mcp-jena.')
+param datasetName string = 'ds'
+
+@description('Deploy Azure AI Foundry (AIServices) account + project. "true"/"false".')
+param deployFoundry string = 'false'
+
+@description('Foundry (AIServices) account name. Empty => derived from a unique token.')
+param foundryAccountName string = ''
+
+@description('Foundry project name.')
+param foundryProjectName string = 'fiq-project'
+
 var tags = {
   'azd-env-name': environmentName
 }
@@ -42,6 +65,13 @@ module resources './resources.bicep' = {
     apiImageName: apiImageName
     fusekiImageName: fusekiImageName
     gatewaySecret: gatewaySecret
+    mcpImageName: mcpImageName
+    mcpApiKey: mcpApiKey
+    fusekiAdminPassword: fusekiAdminPassword
+    datasetName: datasetName
+    deployFoundry: toLower(deployFoundry) == 'true'
+    foundryAccountName: foundryAccountName
+    foundryProjectName: foundryProjectName
   }
 }
 
@@ -52,3 +82,16 @@ output AZURE_CONTAINER_REGISTRY_NAME string = resources.outputs.AZURE_CONTAINER_
 output AZURE_RESOURCE_GROUP string = rg.name
 output API_URL string = resources.outputs.API_URL
 output FUSEKI_INTERNAL_URL string = resources.outputs.FUSEKI_INTERNAL_URL
+
+output MCP_APP_NAME string = resources.outputs.MCP_APP_NAME
+output MCP_URL string = resources.outputs.MCP_URL
+output FUSEKI_APP_NAME string = resources.outputs.FUSEKI_APP_NAME
+output DATASET_NAME string = resources.outputs.DATASET_NAME
+output STORAGE_ACCOUNT_NAME string = resources.outputs.STORAGE_ACCOUNT_NAME
+output FILE_SHARE_NAME string = resources.outputs.FILE_SHARE_NAME
+
+output FOUNDRY_DEPLOYED bool = resources.outputs.FOUNDRY_DEPLOYED
+output FOUNDRY_ACCOUNT_NAME string = resources.outputs.FOUNDRY_ACCOUNT_NAME
+output FOUNDRY_PROJECT_NAME string = resources.outputs.FOUNDRY_PROJECT_NAME
+output FOUNDRY_PROJECT_ID string = resources.outputs.FOUNDRY_PROJECT_ID
+output FOUNDRY_ENDPOINT string = resources.outputs.FOUNDRY_ENDPOINT

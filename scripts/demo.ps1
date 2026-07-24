@@ -3,7 +3,7 @@ param(
 )
 
 if (-not $Base) {
-    throw "Set -Base <url> or `$env:REBAC_API_BASE (e.g. https://apim-....azure-api.net or http://localhost:8000)."
+    throw "Set -Base <url> or `$env:REBAC_API_BASE (e.g. https://apim-....azure-api.net or http://localhost:8080)."
 }
 $base = $Base.TrimEnd('/')
 

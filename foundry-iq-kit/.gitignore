@@ -1,0 +1,13 @@
+# Local config with your resource names / secrets - never commit this.
+config.yaml
+
+# Azure CLI / Bicep build artifacts
+*.env
+main.json
+tmp/
+*.log
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/

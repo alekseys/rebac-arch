@@ -32,9 +32,16 @@ Caller (browser / curl / agent)
 │           │ SPARQL pull every 30s                    │
 │           ▼                                          │
 │  ca-fuseki  (internal ingress ONLY)                  │
-│   └─ Apache Jena Fuseki :3030                        │
-│       in-memory dataset, TTL baked into image        │
+│   └─ Apache Jena Fuseki 6.1.0 :3030                  │
+│       persistent TDB2 dataset on Azure Files         │
+│           ▲                                          │
+│           │ internal FQDN (never public)             │
+│  ca-mcp-jena  (external ingress, API-key)            │
+│   └─ mcp-jena :8080  ← Foundry IQ knowledge source   │
 └──────────────────────────────────────────────────────┘
+        ▲  Streamable HTTP + x-api-key
+        │
+  Microsoft Foundry IQ (optional AIServices project)
 
 Entra ID  (optional, off by default):
   rebac-api app reg      (appRoles: ReadOnly, TeamMember, Admin)
@@ -63,12 +70,14 @@ Entra ID  (optional, off by default):
 | [policy/rebac_test.rego](policy/rebac_test.rego) | `opa test` unit tests over the policy |
 | [services/api/](services/api/) | FastAPI PEP, OPA client, Fuseki SPARQL client, playground UI |
 | [services/opa/Dockerfile](services/opa/Dockerfile) | Thin wrapper around `openpolicyagent/opa` for local dev |
-| [services/fuseki/Dockerfile](services/fuseki/Dockerfile) | Bakes TTL into `stain/jena-fuseki` |
+| [services/fuseki/Dockerfile](services/fuseki/Dockerfile) | Builds Apache Jena Fuseki 6.1.0 from the official ASF release (Java 21) with the demo TTL baked in |
 | [tests/cases.yaml](tests/cases.yaml) | End-to-end allow/deny matrix |
 | [tests/test_authz.py](tests/test_authz.py) | pytest harness — runs the matrix against a live API |
 | [infra/main.bicep](infra/main.bicep) | azd entrypoint |
-| [infra/resources.bicep](infra/resources.bicep) | ACR, Container Apps Env, two Container Apps, gateway secret plumbing |
+| [infra/resources.bicep](infra/resources.bicep) | ACR, Container Apps Env, three Container Apps (api+opa, fuseki, mcp-jena), Azure Files, optional Foundry |
 | [infra/apim-policy.xml](infra/apim-policy.xml) | APIM inbound policy (rate-limit + secret injection) |
+| [foundry-iq-kit/](foundry-iq-kit/) | mcp-jena helpers reused by the deployment: TDB2 dataset template, `load-rdf.*`, `foundry-setup.*` |
+| [scripts/azd/](scripts/azd/) | azd `preprovision` (secret generation) + `postdeploy` (mcp image build, data load, Foundry wiring) hooks |
 | [scripts/bootstrap-entra.sh](scripts/bootstrap-entra.sh) | Provisions Entra app regs + appRole assignments |
 | [scripts/demo.ps1](scripts/demo.ps1) | Scripted allow/deny walkthrough against any endpoint |
 
@@ -80,11 +89,11 @@ Requires Docker.
 docker compose up --build
 ```
 
-Open the playground at [http://localhost:8000/](http://localhost:8000/) or run
+Open the playground at [http://localhost:8080/](http://localhost:8080/) or run
 the scripted demo:
 
 ```powershell
-$env:REBAC_API_BASE = "http://localhost:8000"
+$env:REBAC_API_BASE = "http://localhost:8080"
 ./scripts/demo.ps1
 ```
 
@@ -92,7 +101,7 @@ Or hand-craft requests:
 
 ```bash
 # Alice (TeamMember in vteam-atlas, clearance 2) reads internal Atlas roadmap.
-curl -s http://localhost:8000/authorize \
+curl -s http://localhost:8080/authorize \
   -H 'X-Principal-Id: alice' \
   -H 'X-Principal-Roles: TeamMember' \
   -H 'X-Principal-Clearance: 2' \
@@ -117,15 +126,57 @@ azd env set GATEWAY_SECRET (openssl rand -hex 24)   # or any 32+ char random str
 azd up
 ```
 
+On Windows/PowerShell (no `openssl`), generate the secret with .NET instead:
+
+```powershell
+azd env set GATEWAY_SECRET ([Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLower())
+azd up
+```
+
 `azd up` provisions the resource group, Container Apps Environment, Container
-Registry, the two Container Apps, and the APIM instance, then builds and
-pushes both images. The gateway URL is written to `APIM_URL` in the azd env.
+Registry, the three Container Apps (api+opa, fuseki, mcp-jena), Azure Files, and
+the APIM instance. Around that:
+
+- the **preprovision** hook auto-generates `MCP_API_KEY` and
+  `FUSEKI_ADMIN_PASSWORD` into the azd environment (only once; reused on re-runs);
+- the **postdeploy** hook builds the **mcp-jena** image from its upstream git
+  repo (`az acr build`) into this project's ACR, points the mcp-jena app at it,
+  uploads the persistent TDB2 dataset config to the Azure Files share, restarts
+  Fuseki, and loads `data/relationships.ttl` through the public mcp-jena endpoint.
+
+The gateway URL is written to `APIM_URL` in the azd env. Retrieve the Foundry IQ
+knowledge-source values with:
+
+```powershell
+azd env get-value MCP_URL          # https://<fqdn>/mcp  (Server URL, Streamable HTTP)
+azd env get-value MCP_API_KEY      # x-api-key / Bearer token
+```
 
 To point the demo script at the deployed gateway:
 
 ```powershell
 $env:REBAC_API_BASE = azd env get-value APIM_URL
 ./scripts/demo.ps1
+```
+
+### mcp-jena knowledge source (Foundry IQ)
+
+The **mcp-jena** Container App exposes the shared Fuseki over Streamable HTTP as
+an MCP Knowledge Source. Add it to Foundry IQ with Server URL = `MCP_URL`,
+transport **Streamable HTTP**, and auth header `x-api-key = <MCP_API_KEY>`.
+
+The upstream image comes from an external git repo. Override it with
+`azd env set MCP_JENA_REPO <git-url>` before `azd up`, or force a rebuild with
+`azd env set MCP_FORCE_BUILD 1`.
+
+### Optional: Azure AI Foundry
+
+To also provision an Azure AI Foundry (AIServices) account + project with model
+deployments and the mcp-jena knowledge-source connection pre-wired:
+
+```powershell
+azd env set DEPLOY_FOUNDRY true
+azd up
 ```
 
 ### Editing the graph or the policy

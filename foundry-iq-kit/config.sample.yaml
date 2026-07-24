@@ -1,0 +1,80 @@
+# =====================================================================================
+# Foundry IQ Knowledge Kit - configuration
+#
+# Copy this file to 'config.yaml' and edit it. config.yaml is gitignored so your
+# resource names / secrets stay out of source control. Both deploy.ps1 and deploy.sh
+# read config.yaml.
+#
+# Requirements to parse this file:
+#   PowerShell : the 'powershell-yaml' module (deploy.ps1 auto-installs it for you)
+#   bash       : 'yq' (https://github.com/mikefarah/yq)
+# =====================================================================================
+
+azure:
+  # Resource group + region for everything the kit deploys.
+  resourceGroup: fiq-kit
+  location: eastus2
+
+names:
+  acaEnvironment: fiq-kit-env
+  logAnalytics: fiq-kit-law
+  fuseki: fuseki
+  mcp: mcp-jena
+  fileShare: fuseki
+
+# Fuseki dataset name exposed to Foundry IQ (also the MCP DEFAULT_DATASET).
+dataset: ds
+
+mcp:
+  # Git repo for the MCP server image (built server-side with `az acr build`).
+  repo: https://github.com/alekseys/mcp-jena.git
+  # Leave blank to auto-generate a strong key (printed at the end for Foundry IQ).
+  apiKey: ""
+  # Header Foundry IQ uses to authenticate to the MCP server.
+  authHeader: x-api-key
+
+fuseki:
+  # Leave blank to auto-generate. Internal-only; guards the Fuseki admin UI.
+  adminPassword: ""
+
+# ------------------------------------------------------------------------------------
+# Foundry IQ (Azure AI Foundry / AIServices) resource + project.
+# Set enabled: false to deploy ONLY the Fuseki + MCP knowledge source (no Foundry).
+# ------------------------------------------------------------------------------------
+foundry:
+  enabled: true
+  accountName: fiq-foundry
+  projectName: fiq-project
+  # Blank => derived from accountName (must be globally unique across Azure).
+  customSubDomain: ""
+
+  # Mirror 'alesai': Entra/RBAC only (recommended, most secure).
+  # Set allowKeyAuth: true to ALSO enable account keys as a fallback when RBAC
+  # is unavailable (sets disableLocalAuth=false).
+  allowKeyAuth: false
+
+  # When RBAC-only, grant the signed-in deployer the data-plane roles needed to
+  # actually use the models/project. Set false if roles are managed separately.
+  grantDeployerRoles: true
+
+  # Wire the kit's own mcp-jena endpoint into the project as a RemoteTool/MCP
+  # knowledge-source connection (same shape as alesai's knowledge_base MCP tools).
+  wireMcpKnowledgeSource: true
+  mcpConnectionName: fuseki-kb
+
+  # Model deployments to create in the account. Defaults are broadly available.
+  # Add/remove entries freely (version blank => service default; capacity in
+  # thousands of tokens/min for *Standard SKUs).
+  models:
+    - name: gpt-4o-mini
+      model: gpt-4o-mini
+      version: ""
+      format: OpenAI
+      sku: GlobalStandard
+      capacity: 10
+    - name: text-embedding-3-small
+      model: text-embedding-3-small
+      version: ""
+      format: OpenAI
+      sku: GlobalStandard
+      capacity: 10
