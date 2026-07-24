@@ -87,8 +87,6 @@ output MCP_APP_NAME string = resources.outputs.MCP_APP_NAME
 output MCP_URL string = resources.outputs.MCP_URL
 output FUSEKI_APP_NAME string = resources.outputs.FUSEKI_APP_NAME
 output DATASET_NAME string = resources.outputs.DATASET_NAME
-output STORAGE_ACCOUNT_NAME string = resources.outputs.STORAGE_ACCOUNT_NAME
-output FILE_SHARE_NAME string = resources.outputs.FILE_SHARE_NAME
 
 output FOUNDRY_DEPLOYED bool = resources.outputs.FOUNDRY_DEPLOYED
 output FOUNDRY_ACCOUNT_NAME string = resources.outputs.FOUNDRY_ACCOUNT_NAME

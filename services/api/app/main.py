@@ -46,6 +46,11 @@ DOC_CATALOGUE: dict[str, dict[str, Any]] = {
     "doc-atlas-budget":   {"title": "Atlas FY26 budget (restricted)", "body": "RESTRICTED: Atlas budget allocations."},
     "doc-orion-charter":  {"title": "Orion charter (internal)",      "body": "INTERNAL: Orion project charter."},
     "doc-orion-incident": {"title": "Orion incident postmortem (restricted)", "body": "RESTRICTED: Orion incident root cause."},
+    # Department-owned docs, reachable via the Itron EKG position hierarchy.
+    "doc-ea-standards":    {"title": "EA standards (internal)",       "body": "INTERNAL: Enterprise Architecture standards (Dept D-10)."},
+    "doc-ea-architecture": {"title": "EA reference architecture (restricted)", "body": "RESTRICTED: EA reference architecture (Dept D-10)."},
+    "doc-finance-public":  {"title": "Finance overview (public)",     "body": "PUBLIC: Finance Operations overview (Dept D-20)."},
+    "doc-finance-budget":  {"title": "Finance FY26 budget (restricted)", "body": "RESTRICTED: Finance FY26 budget (Dept D-20)."},
 }
 
 
@@ -68,7 +73,9 @@ _graph_cache: dict[str, Any] = {}
 async def _sync_once(opa: OpaClient) -> None:
     global _graph_cache
     try:
-        graph = await asyncio.to_thread(fetch_graph, settings.fuseki_url)
+        graph = await asyncio.to_thread(
+            fetch_graph, settings.fuseki_url, settings.fuseki_graph
+        )
         await opa.upload_data("graph", graph)
         _graph_cache = graph
     except Exception:
@@ -76,6 +83,14 @@ async def _sync_once(opa: OpaClient) -> None:
 
 
 async def _sync_loop(opa: OpaClient) -> None:
+    # Initial sync runs here (not in lifespan startup) so a slow or unavailable
+    # Fuseki never blocks uvicorn from serving — otherwise the ingress returns a
+    # "stream timeout" to callers while startup hangs.
+    await _sync_once(opa)
+    # REFRESH_SECONDS <= 0 disables the periodic reload (load once at startup).
+    if settings.refresh_seconds <= 0:
+        log.info("periodic graph refresh disabled")
+        return
     while True:
         await asyncio.sleep(settings.refresh_seconds)
         await _sync_once(opa)
@@ -96,7 +111,7 @@ async def lifespan(app: FastAPI):
         log.error("opa never became healthy")
 
     await opa.upload_policy("rebac", settings.policy_path)
-    await _sync_once(opa)
+    # Kick off the initial graph sync in the background; do not block startup.
     task = asyncio.create_task(_sync_loop(opa))
 
     try:

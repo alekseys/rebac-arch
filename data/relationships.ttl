@@ -2,6 +2,12 @@
 @prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+# Itron EKG org graph (loaded alongside from data/itron-ekg.ttl). Sub-path
+# prefixes keep the bridge triples readable and valid Turtle (no '/' in local
+# names).
+@prefix ekg:     <https://ontology.itron.com/ekg/> .
+@prefix ekgpos:  <https://ontology.itron.com/ekg/position/> .
+@prefix ekgdept: <https://ontology.itron.com/ekg/department/> .
 
 #
 # Subbed-out v-team / project / document relationship graph.
@@ -92,4 +98,48 @@
     a :Document ;
     rdfs:label "Orion incident postmortem (restricted)" ;
     :ownedBy :vteam-orion ;
+    :sensitivity 3 .
+
+#### Org bridge: Itron EKG positions/departments -> ReBAC ####################
+# The Itron EKG org graph (data/itron-ekg.ttl) is loaded into the same dataset.
+# These triples ONLY add the http://rebac.demo/ predicate :holdsPosition and
+# department-owned documents; they never alter EKG facts, so ontology.itron.com
+# apps that load itron-ekg.ttl on its own are unaffected.
+#
+# Management chain (from the EKG):  P-3 -reportsTo-> P-2 -reportsTo-> P-1
+#   P-1, P-2 belong to D-10 (IT Enterprise Architecture)
+#   P-3       belongs to D-20 (Finance Operations)
+# A principal reaches its own department plus every department of a position
+# that (transitively) reports to it (see policy/rebac.rego).
+
+:alice :holdsPosition ekgpos:P-1 .   # top of the D-10 chain; manages P-2, P-3
+:bob   :holdsPosition ekgpos:P-2 .   # D-10 (filled); manages P-3
+:carol :holdsPosition ekgpos:P-3 .   # D-20 (individual contributor)
+
+#### Department-owned documents #############################################
+# Owned by an EKG Department instead of a v-team; guarded by the same
+# clearance/sensitivity tiers and reachable via the position hierarchy.
+
+:doc-ea-standards
+    a :Document ;
+    rdfs:label "EA standards (internal)" ;
+    :ownedBy ekgdept:D-10 ;
+    :sensitivity 2 .
+
+:doc-ea-architecture
+    a :Document ;
+    rdfs:label "EA reference architecture (restricted)" ;
+    :ownedBy ekgdept:D-10 ;
+    :sensitivity 3 .
+
+:doc-finance-public
+    a :Document ;
+    rdfs:label "Finance overview (public)" ;
+    :ownedBy ekgdept:D-20 ;
+    :sensitivity 1 .
+
+:doc-finance-budget
+    a :Document ;
+    rdfs:label "Finance FY26 budget (restricted)" ;
+    :ownedBy ekgdept:D-20 ;
     :sensitivity 3 .

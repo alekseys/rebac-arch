@@ -7,7 +7,7 @@ services:
       context: .
       dockerfile: services/fuseki/Dockerfile
     # Local demo: in-memory dataset loaded from the baked TTL (source of truth).
-    command: ["./fuseki-server", "--file=/staging/relationships.ttl", "--update", "/ds"]
+    command: ["./fuseki-server", "--file=/staging/graph.ttl", "--update", "/ds"]
     ports:
       - "3030:3030"
     healthcheck:
@@ -35,12 +35,29 @@ services:
     ports:
       - "8080:8000"
     environment:
-      FUSEKI_URL: http://fuseki:3030/ds/sparql
+      # The API connects to whatever FUSEKI_URL points at. Defaults to the
+      # bundled `fuseki` container. To use a Fuseki already running on your
+      # host instead, start only the api + opa services and override the URL:
+      #   $env:FUSEKI_URL = "http://host.docker.internal:3030/ds/sparql"
+      #   docker compose up --build --no-deps opa api
+      FUSEKI_URL: ${FUSEKI_URL:-http://fuseki:3030/ds/sparql}
+      # Named graph to query (multi-tenant datasets). Empty => default graph.
+      FUSEKI_GRAPH: ${FUSEKI_GRAPH:-}
       OPA_URL: http://opa:8181
       AUTH_MODE: dev
-      REFRESH_SECONDS: "15"
+      # Graph reload interval (seconds). Set to 0 to load once at startup and
+      # never poll again (useful with an external, manually-managed Fuseki).
+      REFRESH_SECONDS: ${REFRESH_SECONDS:-15}
+    # Lets FUSEKI_URL=http://host.docker.internal:... reach a Fuseki on the host
+    # (works on Docker Desktop automatically; this covers Linux hosts too).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
+      # required:false => the bundled Fuseki is optional (so `--no-deps` runs
+      # cleanly). `docker compose up` still starts it; `docker compose up
+      # --no-deps opa api` skips it so FUSEKI_URL can point at an external server.
       fuseki:
         condition: service_healthy
+        required: false
       opa:
         condition: service_started

@@ -33,7 +33,7 @@ Caller (browser / curl / agent)
 │           ▼                                          │
 │  ca-fuseki  (internal ingress ONLY)                  │
 │   └─ Apache Jena Fuseki 6.1.0 :3030                  │
-│       persistent TDB2 dataset on Azure Files         │
+│       in-memory dataset (loaded from baked TTL)      │
 │           ▲                                          │
 │           │ internal FQDN (never public)             │
 │  ca-mcp-jena  (external ingress, API-key)            │
@@ -65,7 +65,8 @@ Entra ID  (optional, off by default):
 
 | Path | Purpose |
 |---|---|
-| [data/relationships.ttl](data/relationships.ttl) | Stubbed graph: principals, v-teams, docs, sensitivity tiers |
+| [data/relationships.ttl](data/relationships.ttl) | Stubbed ReBAC graph: principals, v-teams, docs, sensitivity tiers, and the org bridge (`:holdsPosition`, department-owned docs) |
+| [data/itron-ekg.ttl](data/itron-ekg.ttl) | Itron EKG org graph (positions, departments, cost centers, `reportsTo`, RDF-star temporal provenance). Loaded alongside `relationships.ttl`; kept verbatim so existing EKG apps still work |
 | [policy/rebac.rego](policy/rebac.rego) | OPA policy — the **only** place authorization rules live |
 | [policy/rebac_test.rego](policy/rebac_test.rego) | `opa test` unit tests over the policy |
 | [services/api/](services/api/) | FastAPI PEP, OPA client, Fuseki SPARQL client, playground UI |
@@ -74,7 +75,7 @@ Entra ID  (optional, off by default):
 | [tests/cases.yaml](tests/cases.yaml) | End-to-end allow/deny matrix |
 | [tests/test_authz.py](tests/test_authz.py) | pytest harness — runs the matrix against a live API |
 | [infra/main.bicep](infra/main.bicep) | azd entrypoint |
-| [infra/resources.bicep](infra/resources.bicep) | ACR, Container Apps Env, three Container Apps (api+opa, fuseki, mcp-jena), Azure Files, optional Foundry |
+| [infra/resources.bicep](infra/resources.bicep) | ACR, Container Apps Env, three Container Apps (api+opa, fuseki, mcp-jena), optional Foundry |
 | [infra/apim-policy.xml](infra/apim-policy.xml) | APIM inbound policy (rate-limit + secret injection) |
 | [foundry-iq-kit/](foundry-iq-kit/) | mcp-jena helpers reused by the deployment: TDB2 dataset template, `load-rdf.*`, `foundry-setup.*` |
 | [scripts/azd/](scripts/azd/) | azd `preprovision` (secret generation) + `postdeploy` (mcp image build, data load, Foundry wiring) hooks |
@@ -97,6 +98,29 @@ $env:REBAC_API_BASE = "http://localhost:8080"
 ./scripts/demo.ps1
 ```
 
+### Use a Fuseki already running on your host
+
+The API connects to whatever `FUSEKI_URL` points at (default: the bundled
+`fuseki` container). To skip the bundled container and use a Fuseki already
+running on your machine at `localhost:3030`, start only the `api` + `opa`
+services and override the URL — from a container, the host is reached via
+`host.docker.internal`:
+
+```powershell
+$env:FUSEKI_URL = "http://host.docker.internal:3030/ds/sparql"
+docker compose up --build --no-deps opa api
+```
+
+```bash
+FUSEKI_URL="http://host.docker.internal:3030/ds/sparql" docker compose up --build --no-deps opa api
+```
+
+The `--no-deps` flag (plus `depends_on: required: false` on the API) skips the
+bundled `fuseki` service. Your host Fuseki must serve the dataset at the path in
+`FUSEKI_URL` (default `/ds`); load it with the combined graph via
+`fuseki-server --file=data/relationships.ttl --file=data/itron-ekg.ttl --update /ds`
+or your own loader. Adjust the dataset name in `FUSEKI_URL` if it differs.
+
 Or hand-craft requests:
 
 ```bash
@@ -108,6 +132,33 @@ curl -s http://localhost:8080/authorize \
   -H 'Content-Type: application/json' \
   -d '{"action":"read","resource":"doc-atlas-roadmap"}' | jq
 ```
+
+## Access model
+
+Two ownership dimensions share one policy in [policy/rebac.rego](policy/rebac.rego):
+
+1. **V-team membership** — a document `:ownedBy` a v-team is readable by that
+   team's members (subject to clearance ≥ sensitivity).
+2. **Org hierarchy (Itron EKG)** — a document `:ownedBy` a *department* is
+   readable by any principal whose position is in that department **or** who
+   (transitively) manages a position in it, via the EKG `reportsTo` chain.
+
+The org graph in [data/itron-ekg.ttl](data/itron-ekg.ttl) is loaded unchanged
+alongside the ReBAC graph; a thin bridge in
+[data/relationships.ttl](data/relationships.ttl) only adds
+`:holdsPosition` links and department-owned documents in the `http://rebac.demo/`
+namespace, so apps that consume the EKG on its own are unaffected.
+
+Demo chain (`P-3 → P-2 → P-1`; P-1/P-2 in **D-10**, P-3 in **D-20**):
+
+| Principal | Position | Reaches departments |
+|---|---|---|
+| alice | P-1 (top) | D-10, D-20 |
+| bob | P-2 | D-10, D-20 |
+| carol | P-3 | D-20 |
+
+The transitive reach is computed with OPA's `graph.reachable` (Rego forbids
+recursive rules).
 
 ## Test the policy in isolation
 
@@ -122,29 +173,32 @@ Prerequisites: `azd`, `az`, Docker, an Azure subscription.
 ```bash
 azd auth login
 azd init            # if this is the first time
-azd env set GATEWAY_SECRET (openssl rand -hex 24)   # or any 32+ char random string
 azd up
 ```
 
-On Windows/PowerShell (no `openssl`), generate the secret with .NET instead:
-
-```powershell
-azd env set GATEWAY_SECRET ([Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLower())
-azd up
-```
+> **Gateway secret (optional).** The API includes a bypass-prevention middleware
+> that, when `GATEWAY_SECRET` is set, rejects any request lacking a matching
+> `X-Gateway-Secret` header. This deployment exposes the API with **direct**
+> external ingress (no APIM/gateway in front), so leave `GATEWAY_SECRET` unset
+> for browser access. Only set it if you place a gateway (e.g. APIM) in front
+> that injects the header — otherwise the endpoint returns `403 Forbidden`.
 
 `azd up` provisions the resource group, Container Apps Environment, Container
-Registry, the three Container Apps (api+opa, fuseki, mcp-jena), Azure Files, and
-the APIM instance. Around that:
+Registry, and the three Container Apps (api+opa, fuseki, mcp-jena). Around that:
 
 - the **preprovision** hook auto-generates `MCP_API_KEY` and
   `FUSEKI_ADMIN_PASSWORD` into the azd environment (only once; reused on re-runs);
 - the **postdeploy** hook builds the **mcp-jena** image from its upstream git
   repo (`az acr build`) into this project's ACR, points the mcp-jena app at it,
-  uploads the persistent TDB2 dataset config to the Azure Files share, restarts
-  Fuseki, and loads `data/relationships.ttl` through the public mcp-jena endpoint.
+  and loads `data/relationships.ttl` through the public mcp-jena endpoint.
 
-The gateway URL is written to `APIM_URL` in the azd env. Retrieve the Foundry IQ
+Fuseki runs in-memory, loading `data/relationships.ttl` (baked into its image)
+into the dataset at startup. This subscription's policy blocks Azure Files
+(shared-key + public network access disabled), so the dataset is rebuilt from
+the baked TTL on each restart — edit `data/relationships.ttl` and run
+`azd deploy fuseki` to change it.
+
+The API URL is written to `API_URL` in the azd env. Retrieve the Foundry IQ
 knowledge-source values with:
 
 ```powershell
@@ -152,10 +206,10 @@ azd env get-value MCP_URL          # https://<fqdn>/mcp  (Server URL, Streamable
 azd env get-value MCP_API_KEY      # x-api-key / Bearer token
 ```
 
-To point the demo script at the deployed gateway:
+To point the demo script at the deployed API:
 
 ```powershell
-$env:REBAC_API_BASE = azd env get-value APIM_URL
+$env:REBAC_API_BASE = azd env get-value API_URL
 ./scripts/demo.ps1
 ```
 
@@ -181,8 +235,10 @@ azd up
 
 ### Editing the graph or the policy
 
-- Change `data/relationships.ttl`, run `azd deploy fuseki`. The API picks up
-  the new graph on the next 30 s sync cycle.
+- Change `data/relationships.ttl` or `data/itron-ekg.ttl`, run
+  `azd deploy fuseki`. Both files are baked into the Fuseki image and combined
+  into one in-memory dataset; the API picks up the new graph on the next 30 s
+  sync cycle.
 - Change `policy/rebac.rego`, run `opa test policy/`, then `azd deploy api`.
   The API re-uploads the policy to OPA at startup.
 

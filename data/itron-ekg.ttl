@@ -1,0 +1,153 @@
+# Itron Enterprise Knowledge Graph (EKG) — org slice.
+#
+# Source of truth for the organizational hierarchy consumed by the ReBAC layer
+# (positions, departments, cost centers, the reportsTo management chain, and
+# RDF-star temporal-validity provenance).
+#
+# This file is kept verbatim (full URIs, RDF 1.2 / Turtle-star triple terms) so
+# it remains loadable standalone by any existing ontology.itron.com/ekg app.
+# The ReBAC bridge (data/relationships.ttl) is loaded alongside it; it only ADDS
+# triples in the http://rebac.demo/ namespace and never alters these facts.
+
+<https://ontology.itron.com/ekg/position/P-2>
+        a       <https://ontology.itron.com/ekg/Position>;
+        <https://ontology.itron.com/ekg/belongsToDepartment>
+                <https://ontology.itron.com/ekg/department/D-10>;
+        <https://ontology.itron.com/ekg/positionId>
+                "P-2";
+        <https://ontology.itron.com/ekg/positionStatus>
+                "filled";
+        <https://ontology.itron.com/ekg/reportsTo>
+                <https://ontology.itron.com/ekg/position/P-1>;
+        <https://ontology.itron.com/ekg/rollsUpToCostCenter>
+                <https://ontology.itron.com/ekg/costcenter/CC-100> .
+
+<https://ontology.itron.com/ekg/position/P-3>
+        a       <https://ontology.itron.com/ekg/Position>;
+        <https://ontology.itron.com/ekg/belongsToDepartment>
+                <https://ontology.itron.com/ekg/department/D-20>;
+        <https://ontology.itron.com/ekg/positionId>
+                "P-3";
+        <https://ontology.itron.com/ekg/positionStatus>
+                "vacant";
+        <https://ontology.itron.com/ekg/reportsTo>
+                <https://ontology.itron.com/ekg/position/P-2>;
+        <https://ontology.itron.com/ekg/rollsUpToCostCenter>
+                <https://ontology.itron.com/ekg/costcenter/CC-200> .
+
+<https://ontology.itron.com/ekg/position/P-1>
+        a       <https://ontology.itron.com/ekg/Position>;
+        <https://ontology.itron.com/ekg/belongsToDepartment>
+                <https://ontology.itron.com/ekg/department/D-10>;
+        <https://ontology.itron.com/ekg/positionId>
+                "P-1";
+        <https://ontology.itron.com/ekg/positionStatus>
+                "vacant";
+        <https://ontology.itron.com/ekg/rollsUpToCostCenter>
+                <https://ontology.itron.com/ekg/costcenter/CC-100> .
+
+<https://ontology.itron.com/ekg/department/D-10>
+        a       <https://ontology.itron.com/ekg/Department>;
+        <https://ontology.itron.com/ekg/departmentName>
+                "IT Enterprise Architecture" .
+
+<https://ontology.itron.com/ekg/department/D-20>
+        a       <https://ontology.itron.com/ekg/Department>;
+        <https://ontology.itron.com/ekg/departmentName>
+                "Finance Operations" .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/department/D-10> <https://ontology.itron.com/ekg/departmentName> "IT Enterprise Architecture" )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/department/D-20> <https://ontology.itron.com/ekg/departmentName> "Finance Operations" )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-1> <https://ontology.itron.com/ekg/belongsToDepartment> <https://ontology.itron.com/ekg/department/D-10> )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-1> <https://ontology.itron.com/ekg/positionId> "P-1" )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-1> <https://ontology.itron.com/ekg/positionStatus> "vacant" )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-1> <https://ontology.itron.com/ekg/rollsUpToCostCenter> <https://ontology.itron.com/ekg/costcenter/CC-100> )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-2> <https://ontology.itron.com/ekg/belongsToDepartment> <https://ontology.itron.com/ekg/department/D-10> )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-2> <https://ontology.itron.com/ekg/positionId> "P-2" )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-2> <https://ontology.itron.com/ekg/positionStatus> "filled" )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-2> <https://ontology.itron.com/ekg/rollsUpToCostCenter> <https://ontology.itron.com/ekg/costcenter/CC-100> )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-3> <https://ontology.itron.com/ekg/belongsToDepartment> <https://ontology.itron.com/ekg/department/D-20> )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-3> <https://ontology.itron.com/ekg/positionId> "P-3" )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-3> <https://ontology.itron.com/ekg/positionStatus> "vacant" )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-3> <https://ontology.itron.com/ekg/rollsUpToCostCenter> <https://ontology.itron.com/ekg/costcenter/CC-200> )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-2> <https://ontology.itron.com/ekg/reportsTo> <https://ontology.itron.com/ekg/position/P-1> )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-06-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .
+
+[ <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies>
+          <<( <https://ontology.itron.com/ekg/position/P-3> <https://ontology.itron.com/ekg/reportsTo> <https://ontology.itron.com/ekg/position/P-2> )>>;
+  <https://ontology.itron.com/ekg/validFrom>
+          "2026-07-24T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>
+] .

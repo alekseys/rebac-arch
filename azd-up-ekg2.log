@@ -1,0 +1,48 @@
+Initialize bicep provider
+
+Provisioning and deploying (azd up)
+Packaging overlaps with provisioning for faster execution.
+
+  fuseki: Packaging
+  api: Packaging
+Initialize bicep provider
+Creating a deployment plan
+Comparing deployment state
+Validating deployment
+Creating/Updating resources
+  You can view detailed progress in the Azure Portal:
+  https://portal.azure.com/#view/HubsExtension/DeploymentDetailsBlade/~/overview/id/%2Fsubscriptions%2F56989296-6a75-4acc-a79f-364980f40ed9%2Fproviders%2FMicrosoft.Resources%2Fdeployments%2Fekg2-1784860869
+
+  (Γ£ô) Done: Resource group: rg-ekg2 (733ms)
+  (Γ£ô) Done: Container Registry: crekg2cbsxf2oogqd6w (449ms)
+  (Γ£ô) Done: Log Analytics workspace: log-ekg2-cbsxf2oogqd6w (20.567s)
+  (Γ£ô) Done: Container Apps Environment: cae-ekg2-cbsxf2oogqd6w (2.364s)
+  (Γ£ô) Done: Container App: ca-fuseki-cbsxf2oogqd6w (17.394s)
+  (Γ£ô) Done: Container App: ca-mcp-jena-cbsxf2oogqd6w (36.329s)
+  (Γ£ô) Done: Container App: ca-api-cbsxf2oogqd6w (19.319s)
+  fuseki: Publishing
+  api: Publishing
+  fuseki: Publishing (Packing remote build context)
+  api: Publishing (Packing remote build context)
+  api: Publishing (Uploading remote build context) [1s]
+  fuseki: Publishing (Uploading remote build context) [1s]
+  api: Publishing (Running remote build) [2s]
+  fuseki: Publishing (Running remote build) [2s]
+  api: Deploying [55s]
+  api: Deploying (Updating container app revision) [55s]
+  api: Deploying (Waiting for container revision (15s)) [1m10s]
+  api: Deploying (Fetching endpoints for service) [1m11s]
+  api: Done [1m12s]
+  fuseki: Deploying [1m12s]
+  fuseki: Deploying (Updating container app revision) [1m12s]
+  fuseki: Deploying (Waiting for container revision (15s)) [1m27s]
+  fuseki: Deploying (Fetching endpoints for service) [1m28s]
+  fuseki: Done [1m28s]
+  - Endpoint: https://ca-api-cbsxf2oogqd6w.kindpond-6fa8716d.eastus2.azurecontainerapps.io/ 
+
+  - Endpoint: https://ca-fuseki-cbsxf2oogqd6w.internal.kindpond-6fa8716d.eastus2.azurecontainerapps.io/ 
+
+
+SUCCESS: Your application was provisioned and deployed to Azure in 11 minutes 42 seconds.
+  Provisioning: 1 minute 20 seconds
+  Deploying:    10 minutes 22 seconds

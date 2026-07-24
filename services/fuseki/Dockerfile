@@ -4,13 +4,9 @@
 # secoresearch/fuseki top out at 5.x), so we build our own from the ASF tarball.
 # Jena 6 requires Java 21.
 #
-# Two run modes share this one image:
-#   * default CMD  -> honours FUSEKI_BASE=/fuseki and auto-loads
-#                     configuration/*.ttl (used by ACA with a persistent
-#                     Azure Files volume; the deploy hook uploads the TDB2
-#                     assembler config there).
-#   * docker-compose overrides the command to load the baked TTL into an
-#     in-memory dataset at /ds (the local demo; restart == fresh load).
+# Both docker-compose and ACA override the command to load the baked, combined
+# TTL (ReBAC graph + Itron EKG org graph) into an in-memory dataset at /ds, so a
+# restart re-loads a fresh copy from the image.
 FROM eclipse-temurin:21-jre-noble
 
 ARG FUSEKI_VERSION=6.1.0
@@ -28,7 +24,10 @@ RUN set -eux; \
     rm -rf /tmp/fuseki.tgz "/opt/apache-jena-fuseki-${FUSEKI_VERSION}"; \
     mkdir -p "${FUSEKI_BASE}"
 
-COPY data/relationships.ttl /staging/relationships.ttl
+# Bake the ReBAC graph and the Itron EKG org graph, combined into one file so a
+# single --file load covers the whole dataset (in-memory demo / ACA).
+COPY data/relationships.ttl data/itron-ekg.ttl /staging/
+RUN { cat /staging/relationships.ttl; echo ''; cat /staging/itron-ekg.ttl; } > /staging/graph.ttl
 
 WORKDIR /opt/fuseki
 EXPOSE 3030

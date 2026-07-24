@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # azd postdeploy hook (POSIX / bash). See postdeploy.ps1 for the annotated steps:
 #   1. build mcp-jena from git into this project's ACR + point the app at it
-#   2. persist the TDB2 dataset config on the Azure Files share + restart Fuseki
-#   3. load data/relationships.ttl through the public mcp-jena endpoint
-#   4. (optional) configure Azure AI Foundry (models, RBAC, mcp knowledge source)
+#   2. load data/relationships.ttl through the public mcp-jena endpoint
+#      (Fuseki also bakes this TTL in-memory at startup; this is best-effort)
+#   3. (optional) configure Azure AI Foundry (models, RBAC, mcp knowledge source)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,10 +14,7 @@ RG="${AZURE_RESOURCE_GROUP:?missing AZURE_RESOURCE_GROUP}"
 ACR="${AZURE_CONTAINER_REGISTRY_NAME:?missing AZURE_CONTAINER_REGISTRY_NAME}"
 MCP_APP="${MCP_APP_NAME:?missing MCP_APP_NAME}"
 MCP_URL_VAL="${MCP_URL:?missing MCP_URL}"
-FUSEKI_APP="${FUSEKI_APP_NAME:?missing FUSEKI_APP_NAME}"
 DATASET="${DATASET_NAME:-ds}"
-STORAGE="${STORAGE_ACCOUNT_NAME:?missing STORAGE_ACCOUNT_NAME}"
-SHARE="${FILE_SHARE_NAME:-fuseki}"
 API_KEY="${MCP_API_KEY:?missing MCP_API_KEY}"
 MCP_REPO="${MCP_JENA_REPO:-https://github.com/alekseys/mcp-jena.git}"
 
@@ -35,20 +32,7 @@ echo "Pointing '$MCP_APP' at $MCP_IMAGE ..."
 az containerapp update -g "$RG" -n "$MCP_APP" --image "$MCP_IMAGE" --only-show-errors --output none
 azd env set MCP_IMAGE_NAME "$MCP_IMAGE" >/dev/null
 
-# --- 2. Persist the TDB2 dataset config, restart Fuseki ---
-echo "Configuring persistent TDB2 dataset '$DATASET' on share '$SHARE'..."
-STORAGE_KEY="$(az storage account keys list -g "$RG" -n "$STORAGE" --query '[0].value' -o tsv)"
-CFG_TMP="$(mktemp)"
-sed "s/__DATASET__/$DATASET/g" "$KIT_DIR/fuseki/dataset.ttl.tmpl" > "$CFG_TMP"
-az storage directory create --account-name "$STORAGE" --account-key "$STORAGE_KEY" --share-name "$SHARE" --name configuration --only-show-errors --output none
-az storage file upload --account-name "$STORAGE" --account-key "$STORAGE_KEY" --share-name "$SHARE" --source "$CFG_TMP" --path "configuration/$DATASET.ttl" --only-show-errors --output none
-rm -f "$CFG_TMP"
-
-echo "Restarting Fuseki to load the persistent dataset..."
-FUSEKI_REV="$(az containerapp show -g "$RG" -n "$FUSEKI_APP" --query properties.latestRevisionName -o tsv)"
-az containerapp revision restart -g "$RG" -n "$FUSEKI_APP" --revision "$FUSEKI_REV" --only-show-errors --output none 2>/dev/null || true
-
-# --- 3. Load RDF through the public mcp-jena endpoint ---
+# --- 2. Load RDF through the public mcp-jena endpoint ---
 HEALTH_URL="${MCP_URL_VAL%/mcp}/health"
 echo "Waiting for the mcp-jena endpoint to become healthy..."
 READY=""
@@ -64,7 +48,7 @@ else
   echo "  ./foundry-iq-kit/load-rdf.sh '$MCP_URL_VAL' '<MCP_API_KEY>' '$DATASET' ./data"
 fi
 
-# --- 4. Optional Azure AI Foundry configuration ---
+# --- 3. Optional Azure AI Foundry configuration ---
 if [ "$(printf '%s' "${DEPLOY_FOUNDRY:-false}" | tr '[:upper:]' '[:lower:]')" = "true" ]; then
   echo "Configuring Azure AI Foundry account/project..."
   MODELS_TMP="$(mktemp)"

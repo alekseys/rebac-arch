@@ -192,8 +192,14 @@
     <h3 class="text-xs font-semibold text-slate-500 uppercase mt-5 mb-2">Principals &rarr; clearance</h3>
     <div id="g-clearance" class="space-y-1"></div>
 
-    <h3 class="text-xs font-semibold text-slate-500 uppercase mt-5 mb-2">Docs &rarr; owning team &amp; sensitivity</h3>
+    <h3 class="text-xs font-semibold text-slate-500 uppercase mt-5 mb-2">Docs &rarr; owning group &amp; sensitivity</h3>
     <div id="g-docs" class="space-y-1"></div>
+
+    <h3 class="text-xs font-semibold text-slate-500 uppercase mt-5 mb-2">Principals &rarr; position (Itron EKG)</h3>
+    <div id="g-position" class="space-y-1"></div>
+
+    <h3 class="text-xs font-semibold text-slate-500 uppercase mt-5 mb-2">Reporting chain (reportsTo)</h3>
+    <div id="g-reports" class="space-y-1"></div>
   </section>
 
   <section class="lg:col-span-5 bg-white rounded-lg shadow-sm border border-slate-200 p-5">
@@ -236,9 +242,9 @@
 
 <script>
 const PERSONAS = [
-  { id: "alice",       label: "Alice (TeamMember, vteam-atlas, clearance 2)",      roles: ["TeamMember"], clearance: 2 },
-  { id: "bob",         label: "Bob (TeamMember, both teams, clearance 3)",         roles: ["TeamMember"], clearance: 3 },
-  { id: "carol",       label: "Carol (TeamMember, vteam-orion, clearance 1)",      roles: ["TeamMember"], clearance: 1 },
+  { id: "alice",       label: "Alice (TeamMember, vteam-atlas, P-1@D-10 top mgr, clearance 2)", roles: ["TeamMember"], clearance: 2 },
+  { id: "bob",         label: "Bob (TeamMember, both teams, P-2@D-10, clearance 3)",         roles: ["TeamMember"], clearance: 3 },
+  { id: "carol",       label: "Carol (TeamMember, vteam-orion, P-3@D-20, clearance 1)",      roles: ["TeamMember"], clearance: 1 },
   { id: "sp-readonly", label: "SP-readonly (ReadOnly, vteam-atlas, clearance 1)",  roles: ["ReadOnly"],   clearance: 1 },
   { id: "sp-admin",    label: "SP-admin (Admin appRole, clearance 3)",             roles: ["Admin"],      clearance: 3 },
   { id: "sp-outsider", label: "SP-outsider (no team, clearance 1)",                roles: ["ReadOnly"],   clearance: 1 },
@@ -485,6 +491,23 @@ function renderGraphTab() {
       <div class="triple-arrow">:ownedBy</div>
       <div>${pill("node-team", ob[d])} &nbsp; ${pill("node-tier", "tier " + (sn[d] ?? "?"))}</div>
     </div>`).join("");
+
+  const hp = currentGraph.holds_position || {};
+  const dp = currentGraph.dept_of_position || {};
+  $("g-position").innerHTML = Object.keys(hp).sort().map(p => `
+    <div class="triple-row text-xs">
+      <div class="text-right">${pill("node-principal", p)}</div>
+      <div class="triple-arrow">:holdsPosition</div>
+      <div>${pill("node-team", hp[p])} &nbsp; ${pill("node-tier", dp[hp[p]] ?? "?")}</div>
+    </div>`).join("") || `<div class="text-xs text-slate-400 italic">no triples</div>`;
+
+  const rt = currentGraph.reports_to || {};
+  $("g-reports").innerHTML = Object.keys(rt).sort().map(pos => `
+    <div class="triple-row text-xs">
+      <div class="text-right">${pill("node-team", pos)}</div>
+      <div class="triple-arrow">:reportsTo</div>
+      <div>${pill("node-team", rt[pos])}</div>
+    </div>`).join("") || `<div class="text-xs text-slate-400 italic">no triples</div>`;
 
   $("t-principal").innerHTML = PERSONAS.map(p => `<option value="${p.id}">${p.id}</option>`).join("");
 }

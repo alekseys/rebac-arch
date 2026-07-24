@@ -33,6 +33,15 @@ Invoke-Authorize "SP-readonly writes atlas-public" "sp-readonly" "ReadOnly"   1 
 Invoke-Authorize "SP-admin writes orion-incident"  "sp-admin"    "Admin"      3 "write" "doc-orion-incident" "ALLOW (admin)"
 
 Write-Host ""
+Write-Host "--- Itron EKG org hierarchy (department + reportsTo) ---" -ForegroundColor DarkCyan
+Invoke-Authorize "Bob reads ea-standards (own dept)"      "bob"   "TeamMember" 3 "read" "doc-ea-standards"   "ALLOW (own department)"
+Invoke-Authorize "Bob reads finance-budget (subordinate)" "bob"   "TeamMember" 3 "read" "doc-finance-budget" "ALLOW (via reportsTo)"
+Invoke-Authorize "Alice reads finance-public (top mgr)"   "alice" "TeamMember" 2 "read" "doc-finance-public" "ALLOW (via reportsTo)"
+Invoke-Authorize "Alice reads finance-budget"             "alice" "TeamMember" 2 "read" "doc-finance-budget" "DENY (clearance)"
+Invoke-Authorize "Carol reads finance-public (own dept)"  "carol" "TeamMember" 1 "read" "doc-finance-public" "ALLOW (own department)"
+Invoke-Authorize "Carol reads ea-standards"               "carol" "TeamMember" 3 "read" "doc-ea-standards"   "DENY (unreachable dept)"
+
+Write-Host ""
 Write-Host "=== Alice's visible doc list ===" -ForegroundColor Cyan
 Invoke-RestMethod -Uri "$base/documents" -Headers @{
     "X-Principal-Id"        = "alice"

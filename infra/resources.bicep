@@ -52,9 +52,6 @@ param fusekiAdminPassword string
 @description('Fuseki dataset name shared by the API and mcp-jena (e.g. "ds"). Must match the API FUSEKI_URL path.')
 param datasetName string = 'ds'
 
-@description('Azure Files share name mounted at /fuseki for the persistent TDB2 dataset.')
-param fileShareName string = 'fuseki'
-
 // --- Azure AI Foundry (AIServices) account + project (optional) ---
 @description('Deploy an Azure AI Foundry (AIServices) account + project and wire mcp-jena as a knowledge source.')
 param deployFoundry bool = false
@@ -74,8 +71,6 @@ param foundryDisableLocalAuth bool = true
 var nameToken = uniqueString(subscription().id, environmentName)
 var resourceBase = toLower(replace(environmentName, '_', '-'))
 var foundryAccount = empty(foundryAccountName) ? 'fdry${nameToken}' : foundryAccountName
-var storageAccountName = 'st${nameToken}'
-var envStorageName = 'fusekidata'
 
 // ------------------------------------------------------------------
 // Observability + registry + identity
@@ -148,59 +143,16 @@ resource env 'Microsoft.App/managedEnvironments@2024-10-02-preview' = {
 // Persistent storage for the shared Fuseki TDB2 dataset (Azure Files)
 // ------------------------------------------------------------------
 
-resource storageAccount 'Microsoft.Storage/storageAccounts@2023-01-01' = {
-  name: storageAccountName
-  location: location
-  tags: tags
-  sku: { name: 'Standard_LRS' }
-  kind: 'StorageV2'
-  properties: {
-    accessTier: 'Hot'
-    allowBlobPublicAccess: false
-    minimumTlsVersion: 'TLS1_2'
-    supportsHttpsTrafficOnly: true
-  }
-}
-
-resource fileService 'Microsoft.Storage/storageAccounts/fileServices@2023-01-01' = {
-  parent: storageAccount
-  name: 'default'
-}
-
-resource share 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-01-01' = {
-  parent: fileService
-  name: fileShareName
-  properties: {
-    shareQuota: 100
-  }
-}
-
-// Link the Azure Files share into the ACA environment so Fuseki can mount it.
-resource envStorage 'Microsoft.App/managedEnvironments/storages@2024-10-02-preview' = {
-  parent: env
-  name: envStorageName
-  properties: {
-    azureFile: {
-      accountName: storageAccount.name
-      accountKey: storageAccount.listKeys().keys[0].value
-      shareName: fileShareName
-      accessMode: 'ReadWrite'
-    }
-  }
-  dependsOn: [
-    share
-  ]
-}
-
 // ------------------------------------------------------------------
-// Fuseki container app (internal ingress, persistent TDB2 on Azure Files)
+// Fuseki container app (internal ingress)
 // ------------------------------------------------------------------
 // Shared triple store: the API reads it over SPARQL and mcp-jena exposes it to
-// Foundry IQ. Runs our custom Apache Jena Fuseki 6.1.0 image (built by azd) with
-// FUSEKI_BASE=/fuseki mounted from Azure Files; it auto-loads
-// configuration/<dataset>.ttl (a TDB2 assembler config uploaded by the
-// postdeploy hook) so data survives restarts. A TDB2 dataset must be opened by
-// exactly one process, so min=max=1 replica.
+// Foundry IQ. Runs our custom Apache Jena Fuseki 6.1.0 image (built by azd) in
+// in-memory mode, loading data/relationships.ttl (baked into the image at
+// /staging) into the "/${datasetName}" dataset at startup. This subscription's
+// policy blocks Azure Files (shared-key + public network access disabled), so a
+// persistent TDB2 volume cannot be mounted; the dataset is rebuilt from the
+// baked TTL on every start. Single replica keeps the dataset consistent.
 resource fusekiApp 'Microsoft.App/containerApps@2024-10-02-preview' = {
   name: 'ca-${fusekiServiceName}-${nameToken}'
   location: location
@@ -234,29 +186,22 @@ resource fusekiApp 'Microsoft.App/containerApps@2024-10-02-preview' = {
       ]
     }
     template: {
-      volumes: [
-        {
-          name: 'fuseki-data'
-          storageType: 'AzureFile'
-          storageName: envStorageName
-        }
-      ]
       containers: [
         {
           name: 'fuseki'
           image: empty(fusekiImageName) ? 'mcr.microsoft.com/k8se/quickstart:latest' : fusekiImageName
+          command: [ '/opt/fuseki/fuseki-server' ]
+          args: [
+            '--file=/staging/graph.ttl'
+            '--update'
+            '/${datasetName}'
+          ]
           resources: {
             cpu: json('1.0')
             memory: '2Gi'
           }
           env: [
             { name: 'ADMIN_PASSWORD', secretRef: 'fuseki-admin-password' }
-          ]
-          volumeMounts: [
-            {
-              volumeName: 'fuseki-data'
-              mountPath: '/fuseki'
-            }
           ]
           probes: [
             {
@@ -276,7 +221,6 @@ resource fusekiApp 'Microsoft.App/containerApps@2024-10-02-preview' = {
   }
   dependsOn: [
     acrPull
-    envStorage
   ]
 }
 
@@ -303,7 +247,10 @@ resource apiApp 'Microsoft.App/containerApps@2024-10-02-preview' = {
         transport: 'http'
         allowInsecure: false
       }
-      secrets: [
+      // ACA rejects a secret with an empty value, so only declare the gateway
+      // secret when one is actually configured (i.e. an APIM/gateway fronts the
+      // API and injects X-Gateway-Secret). Empty => the guard is disabled.
+      secrets: empty(gatewaySecret) ? [] : [
         {
           name: 'gateway-secret'
           value: gatewaySecret
@@ -325,7 +272,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-10-02-preview' = {
             cpu: json('0.5')
             memory: '1Gi'
           }
-          env: [
+          env: concat([
             { name: 'FUSEKI_URL',      value: 'http://${fusekiApp.properties.configuration.ingress.fqdn}/${datasetName}/sparql' }
             { name: 'OPA_URL',         value: 'http://localhost:8181' }
             { name: 'POLICY_PATH',     value: '/policy/rebac.rego' }
@@ -334,8 +281,9 @@ resource apiApp 'Microsoft.App/containerApps@2024-10-02-preview' = {
             { name: 'TENANT_ID',       value: tenantId }
             { name: 'API_AUDIENCE',    value: apiAudience }
             { name: 'OID_MAP',         value: oidMap }
-            { name: 'GATEWAY_SECRET',  secretRef: 'gateway-secret' }
-          ]
+          ], empty(gatewaySecret) ? [] : [
+            { name: 'GATEWAY_SECRET', secretRef: 'gateway-secret' }
+          ])
           probes: [
             {
               type: 'Readiness'
@@ -501,8 +449,6 @@ output MCP_APP_NAME string = mcpApp.name
 output MCP_URL string = 'https://${mcpApp.properties.configuration.ingress.fqdn}/mcp'
 output FUSEKI_APP_NAME string = fusekiApp.name
 output DATASET_NAME string = datasetName
-output STORAGE_ACCOUNT_NAME string = storageAccount.name
-output FILE_SHARE_NAME string = fileShareName
 
 output FOUNDRY_DEPLOYED bool = deployFoundry
 output FOUNDRY_ACCOUNT_NAME string = deployFoundry ? foundryAccount : ''

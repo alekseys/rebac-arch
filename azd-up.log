@@ -1,0 +1,28 @@
+Initialize bicep provider
+
+Provisioning and deploying (azd up)
+Packaging overlaps with provisioning for faster execution.
+
+  fuseki: Packaging
+  api: Packaging
+Initialize bicep provider
+Creating a deployment plan
+Comparing deployment state
+Validating deployment
+  (x) Failed: Validating deployment
+
+ERROR: The Container Apps deployment template is invalid.
+
+Suggestion: Check your Bicep/ARM template for Container Apps configuration errors. Common issues include invalid container image references, incorrect environment variable names, or unsupported regions.
+
+
+  ΓÇó https://learn.microsoft.com/azure/container-apps/troubleshooting
+
+deployment failed: step "provision" failed: deploying layer provision: error deploying infrastructure: validating deployment to subscription: 
+
+Validation Error Details:
+InvalidTemplateDeployment: The template deployment 'ekg-1784860083' is not valid according to the validation procedure. The following resource provider(s) - 'Microsoft.App/managedEnvironments (2024-10-02-preview)' reported preflight validation errors. Tracking id is 'a06b75cc-b507-45e7-b0f7-5e6019a5fcb7'. See inner errors for details.
+ValidationForResourceFailed: Validation failed for a resource. Check 'Error.Details[0]' for more information.
+ManagedEnvironmentNotReadyForAppCreation: Container App Environment is not ready for container app creation as it is in state 'ScheduledForDelete'.
+
+

@@ -71,3 +71,43 @@
   action: read
   resource: doc-atlas-public
   expected: deny
+
+# --- Itron EKG org-hierarchy (department + reportsTo) cases -----------------
+# Chain: P-3 -> P-2 -> P-1.  P-1,P-2 in D-10; P-3 in D-20.
+# alice=P-1, bob=P-2, carol=P-3.
+
+- name: bob_reads_ea_standards_own_department_allow
+  principal: { id: bob, roles: [TeamMember], clearance: 3 }
+  action: read
+  resource: doc-ea-standards
+  expected: allow
+
+- name: bob_reads_finance_budget_via_hierarchy_allow
+  principal: { id: bob, roles: [TeamMember], clearance: 3 }
+  action: read
+  resource: doc-finance-budget
+  expected: allow
+
+- name: alice_reads_finance_public_via_hierarchy_allow
+  principal: { id: alice, roles: [TeamMember], clearance: 2 }
+  action: read
+  resource: doc-finance-public
+  expected: allow
+
+- name: alice_reads_finance_budget_clearance_deny
+  principal: { id: alice, roles: [TeamMember], clearance: 2 }
+  action: read
+  resource: doc-finance-budget
+  expected: deny
+
+- name: carol_reads_finance_public_own_department_allow
+  principal: { id: carol, roles: [TeamMember], clearance: 1 }
+  action: read
+  resource: doc-finance-public
+  expected: allow
+
+- name: carol_reads_ea_standards_reach_deny
+  principal: { id: carol, roles: [TeamMember], clearance: 3 }
+  action: read
+  resource: doc-ea-standards
+  expected: deny

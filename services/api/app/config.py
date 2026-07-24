@@ -11,6 +11,10 @@ class Settings(BaseSettings):
 
     # Upstream services.
     fuseki_url: str = Field(default="http://localhost:3030/ds/sparql")
+    # Named graph to query for authz facts. Empty => the dataset's default
+    # graph. Set to a graph URI for a multi-tenant dataset where each tenant's
+    # triples live in their own named graph.
+    fuseki_graph: str = Field(default="")
     opa_url: str = Field(default="http://localhost:8181")
 
     # Policy + graph refresh.

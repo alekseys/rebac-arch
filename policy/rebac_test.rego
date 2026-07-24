@@ -25,6 +25,10 @@ graph := {
 		"doc-atlas-budget":   "vteam-atlas",
 		"doc-orion-charter":  "vteam-orion",
 		"doc-orion-incident": "vteam-orion",
+		"doc-ea-standards":    "department/D-10",
+		"doc-ea-architecture": "department/D-10",
+		"doc-finance-public":  "department/D-20",
+		"doc-finance-budget":  "department/D-20",
 	},
 	"sensitivity": {
 		"doc-atlas-public":   1,
@@ -32,6 +36,24 @@ graph := {
 		"doc-atlas-budget":   3,
 		"doc-orion-charter":  2,
 		"doc-orion-incident": 3,
+		"doc-ea-standards":    2,
+		"doc-ea-architecture": 3,
+		"doc-finance-public":  1,
+		"doc-finance-budget":  3,
+	},
+	"holds_position": {
+		"alice": "position/P-1",
+		"bob":   "position/P-2",
+		"carol": "position/P-3",
+	},
+	"dept_of_position": {
+		"position/P-1": "department/D-10",
+		"position/P-2": "department/D-10",
+		"position/P-3": "department/D-20",
+	},
+	"reports_to": {
+		"position/P-2": "position/P-1",
+		"position/P-3": "position/P-2",
 	},
 }
 
@@ -126,7 +148,7 @@ test_reason_full_rebac_allow if {
 }
 
 test_reason_membership_deny if {
-	rebac.reason == "deny: principal is not a member of the resource's owning v-team" with input as {
+	rebac.reason == "deny: principal cannot reach the resource's owning group" with input as {
 		"principal": {"id": "carol", "roles": ["TeamMember"], "clearance": 1},
 		"action": "read",
 		"resource": "doc-atlas-roadmap",
@@ -143,7 +165,7 @@ test_reason_clearance_deny if {
 
 # When BOTH membership and clearance fail, membership wins (checked first).
 test_reason_membership_beats_clearance if {
-	rebac.reason == "deny: principal is not a member of the resource's owning v-team" with input as {
+	rebac.reason == "deny: principal cannot reach the resource's owning group" with input as {
 		"principal": {"id": "carol", "roles": ["TeamMember"], "clearance": 1},
 		"action": "read",
 		"resource": "doc-atlas-budget",
@@ -157,3 +179,76 @@ test_reason_action_gate_deny if {
 		"resource": "doc-atlas-public",
 	} with data.graph as graph
 }
+
+# ---- org-hierarchy (department + reportsTo) tests --------------------------
+
+# bob holds P-2; P-3 reports to P-2, so bob reaches D-20. clearance 3 >= 3.
+test_bob_reads_finance_budget_allow_via_hierarchy if {
+	rebac.allow with input as {
+		"principal": {"id": "bob", "roles": ["TeamMember"], "clearance": 3},
+		"action": "read",
+		"resource": "doc-finance-budget",
+	} with data.graph as graph
+}
+
+# alice holds P-1 (top of chain) -> reaches D-20 via P-2 -> P-3. clearance 2 >= 1.
+test_alice_reads_finance_public_allow_via_hierarchy if {
+	rebac.allow with input as {
+		"principal": {"id": "alice", "roles": ["TeamMember"], "clearance": 2},
+		"action": "read",
+		"resource": "doc-finance-public",
+	} with data.graph as graph
+}
+
+# alice reaches D-20 but clearance 2 < sensitivity 3.
+test_alice_reads_finance_budget_deny_clearance if {
+	not rebac.allow with input as {
+		"principal": {"id": "alice", "roles": ["TeamMember"], "clearance": 2},
+		"action": "read",
+		"resource": "doc-finance-budget",
+	} with data.graph as graph
+}
+
+# bob holds P-2 in D-10 -> own department. clearance 3 >= 2.
+test_bob_reads_ea_standards_allow_own_department if {
+	rebac.allow with input as {
+		"principal": {"id": "bob", "roles": ["TeamMember"], "clearance": 3},
+		"action": "read",
+		"resource": "doc-ea-standards",
+	} with data.graph as graph
+}
+
+# carol holds P-3 (D-20, no reports) -> cannot reach D-10.
+test_carol_reads_ea_standards_deny_reach if {
+	not rebac.allow with input as {
+		"principal": {"id": "carol", "roles": ["TeamMember"], "clearance": 3},
+		"action": "read",
+		"resource": "doc-ea-standards",
+	} with data.graph as graph
+}
+
+# carol reaches her own department D-20. clearance 1 >= 1.
+test_carol_reads_finance_public_allow_own_department if {
+	rebac.allow with input as {
+		"principal": {"id": "carol", "roles": ["TeamMember"], "clearance": 1},
+		"action": "read",
+		"resource": "doc-finance-public",
+	} with data.graph as graph
+}
+
+test_reason_hierarchy_allow if {
+	rebac.reason == "allow: reachable via position hierarchy with sufficient clearance" with input as {
+		"principal": {"id": "bob", "roles": ["TeamMember"], "clearance": 3},
+		"action": "read",
+		"resource": "doc-finance-budget",
+	} with data.graph as graph
+}
+
+test_reason_hierarchy_reach_deny if {
+	rebac.reason == "deny: principal cannot reach the resource's owning group" with input as {
+		"principal": {"id": "carol", "roles": ["TeamMember"], "clearance": 3},
+		"action": "read",
+		"resource": "doc-ea-standards",
+	} with data.graph as graph
+}
+
