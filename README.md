@@ -7,6 +7,52 @@ stubs everything upstream (ingestion) and downstream (retrieval / agent UX).
 Live demo (if deployed): the deployed URL is written to `.azure/<env>/.env`
 as `APIM_URL` after `azd up`.
 
+## Run it locally — two ways
+
+Requires Docker. Both serve the playground at
+[http://localhost:8080/](http://localhost:8080/).
+
+**1. Self-contained (bundled Fuseki).** Brings up Fuseki + OPA + API, with all TTL files in 
+`/data` folder baked into Fuseki's default graph:
+
+```bash
+docker compose up --build
+```
+
+**2. Against a Fuseki you already run (multi-tenant named graph).** Point at an
+existing Fuseki on `localhost:3030`; [run.ps1](run.ps1) discovers its **first
+named graph**, injects only `data/relationships.ttl` (the ReBAC bridge) into it,
+and runs the app scoped to that graph:
+
+```powershell
+./run.ps1
+```
+
+See [Quick start — local](#quick-start--local) for details, environment
+variables (`FUSEKI_URL`, `FUSEKI_GRAPH`, `REFRESH_SECONDS`), and the bash
+equivalents.
+
+## Deploy to Azure — self-contained (with Foundry IQ)
+
+One command provisions the whole stack to Azure Container Apps. Fuseki is
+**self-contained**: all TTL files in `/data` (`relationships.ttl` +
+`itron-ekg.ttl`) are baked into its image and loaded into the default graph, so
+no external graph is required. Turn on Foundry IQ to also provision an Azure AI
+Foundry project (and, optionally, two Azure AI Search knowledge bases):
+
+```powershell
+azd auth login
+azd env set DEPLOY_FOUNDRY true      # Azure AI Foundry (AIServices) project + models
+azd env set DEPLOY_KNOWLEDGE true    # optional: two knowledge bases (HR blob + mcp-jena)
+azd up
+```
+
+This deploys **api+opa**, **fuseki** (all graph files baked in), and
+**mcp-jena**, then wires mcp-jena into Foundry IQ. For a plain deploy without
+Foundry, just run `azd up`. See [Deploy to Azure](#deploy-to-azure) for the full
+walkthrough, the gateway-secret note, and knowledge-base caveats (Azure AI
+Search is a paid, preview resource).
+
 ## Architecture
 
 ```
@@ -77,7 +123,7 @@ Entra ID  (optional, off by default):
 | [infra/main.bicep](infra/main.bicep) | azd entrypoint |
 | [infra/resources.bicep](infra/resources.bicep) | ACR, Container Apps Env, three Container Apps (api+opa, fuseki, mcp-jena), optional Foundry |
 | [infra/apim-policy.xml](infra/apim-policy.xml) | APIM inbound policy (rate-limit + secret injection) |
-| [foundry-iq-kit/](foundry-iq-kit/) | mcp-jena helpers reused by the deployment: TDB2 dataset template, `load-rdf.*`, `foundry-setup.*` |
+| [foundry-iq-kit/](foundry-iq-kit/) | mcp-jena + Foundry helpers reused by the deployment: `load-rdf.*`, `foundry-setup.*`, and `knowledge-setup.ps1` (AI Search knowledge bases) |
 | [scripts/azd/](scripts/azd/) | azd `preprovision` (secret generation) + `postdeploy` (mcp image build, data load, Foundry wiring) hooks |
 | [scripts/bootstrap-entra.sh](scripts/bootstrap-entra.sh) | Provisions Entra app regs + appRole assignments |
 | [scripts/demo.ps1](scripts/demo.ps1) | Scripted allow/deny walkthrough against any endpoint |
@@ -120,6 +166,27 @@ bundled `fuseki` service. Your host Fuseki must serve the dataset at the path in
 `FUSEKI_URL` (default `/ds`); load it with the combined graph via
 `fuseki-server --file=data/relationships.ttl --file=data/itron-ekg.ttl --update /ds`
 or your own loader. Adjust the dataset name in `FUSEKI_URL` if it differs.
+
+#### Multi-tenant: seed the ReBAC bridge into an existing named graph
+
+If your host Fuseki already holds tenant data in a **named graph** (e.g. the
+Itron EKG org graph), use [run.ps1](run.ps1). It discovers the **first named
+graph**, adds `data/relationships.ttl` (the ReBAC bridge only — principals,
+`:holdsPosition`, department-owned docs) into it, then runs the app scoped to
+that graph (`FUSEKI_GRAPH`) with polling disabled:
+
+```powershell
+./run.ps1
+```
+
+This mirrors the Azure deployment (where **both** `relationships.ttl` and
+`itron-ekg.ttl` are baked into the Fuseki image and loaded into the default
+graph); locally, only `relationships.ttl` is injected into your existing named
+graph. Target a specific graph instead of discovering one:
+
+```powershell
+./scripts/seed-local-fuseki.ps1 -FusekiBase http://localhost:3030/ekg -Graph urn:itron:ekg:hr
+```
 
 Or hand-craft requests:
 
@@ -232,6 +299,40 @@ deployments and the mcp-jena knowledge-source connection pre-wired:
 azd env set DEPLOY_FOUNDRY true
 azd up
 ```
+
+### Optional: Foundry IQ knowledge bases (Azure AI Search)
+
+Mirrors the reference `alesai` project: provisions an **Azure AI Search**
+service (plus an HR blob container) and configures **two knowledge bases**, each
+exposed as an MCP endpoint and wired into the Foundry project as a `RemoteTool`
+connection:
+
+| Knowledge base | Knowledge source | Backing data |
+|---|---|---|
+| `kb-hr` | `ks-hr` (`azureBlob`) | HR policies in the `hrdocs` blob container (empty until you upload docs) |
+| `kb-jena` | `ks-jena` (`mcpServer`) | the deployed **mcp-jena** endpoint (ReBAC / Itron EKG graph) |
+
+```powershell
+azd env set DEPLOY_FOUNDRY true       # required
+azd env set DEPLOY_KNOWLEDGE true
+azd up
+```
+
+The postdeploy hook ([foundry-iq-kit/knowledge-setup.ps1](foundry-iq-kit/knowledge-setup.ps1))
+creates the knowledge sources, knowledge bases, and Foundry connections. AI
+Search reads the HR container via its **managed identity** (no storage key).
+Optional model overrides: `KNOWLEDGE_CHAT_MODEL`, `KNOWLEDGE_EMBEDDING_MODEL`.
+
+Upload HR policies any time (ingestion picks them up):
+
+```powershell
+az storage blob upload-batch --account-name (azd env get-value HR_STORAGE_ACCOUNT) `
+  --auth-mode login -d (azd env get-value HR_CONTAINER) -s ./hr-policies
+```
+
+> Azure AI Search (Basic tier, semantic ranker) is a **paid** resource and the
+> knowledge-base APIs are **preview**. Leave `DEPLOY_KNOWLEDGE=false` (default)
+> if you don't need it.
 
 ### Editing the graph or the policy
 

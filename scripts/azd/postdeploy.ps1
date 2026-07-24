@@ -92,6 +92,30 @@ if ("$($env:DEPLOY_FOUNDRY)".ToLower() -eq 'true') {
     Remove-Item $modelsTmp -Force -ErrorAction SilentlyContinue
 }
 
+# --- 4. Optional Foundry IQ knowledge bases via Azure AI Search ---
+if ("$($env:DEPLOY_KNOWLEDGE)".ToLower() -eq 'true') {
+    if ("$($env:DEPLOY_FOUNDRY)".ToLower() -ne 'true') {
+        Write-Host "WARNING: DEPLOY_KNOWLEDGE requires DEPLOY_FOUNDRY=true; skipping." -ForegroundColor Yellow
+    }
+    else {
+        $chat = if ($env:KNOWLEDGE_CHAT_MODEL) { $env:KNOWLEDGE_CHAT_MODEL } else { 'gpt-4o-mini' }
+        $emb = if ($env:KNOWLEDGE_EMBEDDING_MODEL) { $env:KNOWLEDGE_EMBEDDING_MODEL } else { 'text-embedding-3-small' }
+        & (Join-Path $kitDir 'knowledge-setup.ps1') `
+            -ResourceGroup $rg `
+            -SearchName $env:SEARCH_NAME `
+            -SearchEndpoint $env:SEARCH_ENDPOINT `
+            -ProjectId $env:FOUNDRY_PROJECT_ID `
+            -McpEndpoint $mcpUrl `
+            -McpApiKey $mcpApiKey `
+            -McpAuthHeader 'x-api-key' `
+            -HrStorageResourceId $env:HR_STORAGE_RESOURCE_ID `
+            -HrContainer $env:HR_CONTAINER `
+            -AoaiResourceUri $env:AOAI_RESOURCE_URI `
+            -ChatModel $chat `
+            -EmbeddingModel $emb
+    }
+}
+
 Write-Host ""
 Write-Host "================================================" -ForegroundColor Cyan
 Write-Host "Foundry IQ knowledge source ready" -ForegroundColor Green

@@ -37,6 +37,18 @@ param datasetName string = 'ds'
 @description('Deploy Azure AI Foundry (AIServices) account + project. "true"/"false".')
 param deployFoundry string = 'false'
 
+@description('Deploy Azure AI Search + HR blob container and wire two Foundry IQ knowledge bases. "true"/"false". Requires deployFoundry=true.')
+param deployKnowledge string = 'false'
+
+@description('Chat model deployment used by the AI Search knowledge bases for retrieval reasoning.')
+param knowledgeChatModel string = 'gpt-4o-mini'
+
+@description('Embedding model deployment used to vectorize the HR blob knowledge source.')
+param knowledgeEmbeddingModel string = 'text-embedding-3-small'
+
+@description('Skip role assignments on knowledge base resources (e.g., if you lack Microsoft.Authorization/roleAssignments/write permission). You can create them manually afterward.')
+param skipRoleAssignments string = 'false'
+
 @description('Foundry (AIServices) account name. Empty => derived from a unique token.')
 param foundryAccountName string = ''
 
@@ -72,6 +84,10 @@ module resources './resources.bicep' = {
     deployFoundry: toLower(deployFoundry) == 'true'
     foundryAccountName: foundryAccountName
     foundryProjectName: foundryProjectName
+    deployKnowledge: toLower(deployKnowledge) == 'true'
+    knowledgeChatModel: knowledgeChatModel
+    knowledgeEmbeddingModel: knowledgeEmbeddingModel
+    skipRoleAssignments: toLower(skipRoleAssignments) == 'true'
   }
 }
 
@@ -93,3 +109,13 @@ output FOUNDRY_ACCOUNT_NAME string = resources.outputs.FOUNDRY_ACCOUNT_NAME
 output FOUNDRY_PROJECT_NAME string = resources.outputs.FOUNDRY_PROJECT_NAME
 output FOUNDRY_PROJECT_ID string = resources.outputs.FOUNDRY_PROJECT_ID
 output FOUNDRY_ENDPOINT string = resources.outputs.FOUNDRY_ENDPOINT
+
+output KNOWLEDGE_DEPLOYED bool = resources.outputs.KNOWLEDGE_DEPLOYED
+output SEARCH_NAME string = resources.outputs.SEARCH_NAME
+output SEARCH_ENDPOINT string = resources.outputs.SEARCH_ENDPOINT
+output HR_STORAGE_ACCOUNT string = resources.outputs.HR_STORAGE_ACCOUNT
+output HR_STORAGE_RESOURCE_ID string = resources.outputs.HR_STORAGE_RESOURCE_ID
+output HR_CONTAINER string = resources.outputs.HR_CONTAINER
+output AOAI_RESOURCE_URI string = resources.outputs.AOAI_RESOURCE_URI
+output KNOWLEDGE_CHAT_MODEL string = resources.outputs.KNOWLEDGE_CHAT_MODEL
+output KNOWLEDGE_EMBEDDING_MODEL string = resources.outputs.KNOWLEDGE_EMBEDDING_MODEL

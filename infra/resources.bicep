@@ -68,6 +68,19 @@ param foundryCustomSubDomain string = ''
 @description('Disable local (key) auth on the Foundry account => Entra/RBAC only. Set false to allow account keys.')
 param foundryDisableLocalAuth bool = true
 
+// --- Foundry IQ knowledge bases via Azure AI Search (optional) ---
+@description('Deploy Azure AI Search + an HR blob container and wire two Foundry IQ knowledge bases (HR blob + mcp-jena). Requires deployFoundry = true.')
+param deployKnowledge bool = false
+
+@description('Chat model deployment (on the Foundry account) the AI Search knowledge bases use for retrieval reasoning.')
+param knowledgeChatModel string = 'gpt-4o-mini'
+
+@description('Embedding model deployment used to vectorize the HR blob knowledge source.')
+param knowledgeEmbeddingModel string = 'text-embedding-3-small'
+
+@description('Skip role assignments on knowledge base resources (e.g., if you lack Microsoft.Authorization/roleAssignments/write permission). You can create them manually afterward.')
+param skipRoleAssignments bool = false
+
 var nameToken = uniqueString(subscription().id, environmentName)
 var resourceBase = toLower(replace(environmentName, '_', '-'))
 var foundryAccount = empty(foundryAccountName) ? 'fdry${nameToken}' : foundryAccountName
@@ -104,7 +117,7 @@ resource appIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-3
 }
 
 // AcrPull on the registry for the user-assigned identity used by both apps.
-resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!skipRoleAssignments) {
   name: guid(registry.id, appIdentity.id, 'AcrPull')
   scope: registry
   properties: {
@@ -437,6 +450,87 @@ resource foundryProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-0
 }
 
 // ------------------------------------------------------------------
+// Foundry IQ knowledge bases via Azure AI Search (optional)
+// ------------------------------------------------------------------
+// Mirrors the reference `alesai` project: an AI Search service hosts the
+// "knowledge bases" (agentic retrieval), each exposed as an MCP endpoint and
+// wired into the Foundry project as a RemoteTool connection by the postdeploy
+// hook (foundry-iq-kit/knowledge-setup.ps1). Two knowledge sources:
+//   * ks-hr   (azureBlob)   -> the hrdocs container (HR policies; empty for now)
+//   * ks-jena (mcpServer)   -> the deployed mcp-jena endpoint
+var knowledgeStorageName = 'stkb${nameToken}'
+var searchName = 'srch${nameToken}'
+var hrContainerName = 'hrdocs'
+
+resource knowledgeStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = if (deployKnowledge) {
+  name: knowledgeStorageName
+  location: location
+  tags: tags
+  sku: { name: 'Standard_LRS' }
+  kind: 'StorageV2'
+  properties: {
+    accessTier: 'Hot'
+    allowBlobPublicAccess: false
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+  }
+}
+
+resource hrBlobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = if (deployKnowledge) {
+  parent: knowledgeStorage
+  name: 'default'
+}
+
+resource hrContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = if (deployKnowledge) {
+  parent: hrBlobService
+  name: hrContainerName
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource search 'Microsoft.Search/searchServices@2024-06-01-preview' = if (deployKnowledge) {
+  name: searchName
+  location: location
+  tags: tags
+  sku: { name: 'basic' }
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    replicaCount: 1
+    partitionCount: 1
+    hostingMode: 'default'
+    semanticSearch: 'standard'
+    publicNetworkAccess: 'enabled'
+  }
+}
+
+// AI Search reads the HR blob container via its managed identity (no shared key).
+resource searchStorageReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (deployKnowledge && !skipRoleAssignments) {
+  name: guid(knowledgeStorage.id, searchName, 'StorageBlobDataReader')
+  scope: knowledgeStorage
+  properties: {
+    // Storage Blob Data Reader
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')
+    principalId: search!.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// AI Search calls the Foundry account for embeddings + retrieval-reasoning models.
+resource searchOpenAiUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (deployKnowledge && deployFoundry && !skipRoleAssignments) {
+  name: guid(foundry.id, searchName, 'CognitiveServicesOpenAIUser')
+  scope: foundry
+  properties: {
+    // Cognitive Services OpenAI User
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd')
+    principalId: search!.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// ------------------------------------------------------------------
 // Outputs
 // ------------------------------------------------------------------
 
@@ -455,3 +549,13 @@ output FOUNDRY_ACCOUNT_NAME string = deployFoundry ? foundryAccount : ''
 output FOUNDRY_PROJECT_NAME string = deployFoundry ? foundryProjectName : ''
 output FOUNDRY_PROJECT_ID string = foundryProject.?id ?? ''
 output FOUNDRY_ENDPOINT string = foundry.?properties.endpoint ?? ''
+
+output KNOWLEDGE_DEPLOYED bool = deployKnowledge
+output SEARCH_NAME string = deployKnowledge ? searchName : ''
+output SEARCH_ENDPOINT string = deployKnowledge ? 'https://${searchName}.search.windows.net' : ''
+output HR_STORAGE_ACCOUNT string = deployKnowledge ? knowledgeStorageName : ''
+output HR_STORAGE_RESOURCE_ID string = deployKnowledge ? knowledgeStorage.id : ''
+output HR_CONTAINER string = deployKnowledge ? hrContainerName : ''
+output AOAI_RESOURCE_URI string = deployKnowledge && deployFoundry ? 'https://${toLower(foundryAccount)}.openai.azure.com' : ''
+output KNOWLEDGE_CHAT_MODEL string = knowledgeChatModel
+output KNOWLEDGE_EMBEDDING_MODEL string = knowledgeEmbeddingModel

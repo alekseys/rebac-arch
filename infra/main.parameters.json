@@ -32,11 +32,23 @@
     "deployFoundry": {
       "value": "${DEPLOY_FOUNDRY=false}"
     },
+    "deployKnowledge": {
+      "value": "${DEPLOY_KNOWLEDGE=false}"
+    },
+    "knowledgeChatModel": {
+      "value": "${KNOWLEDGE_CHAT_MODEL=gpt-4o-mini}"
+    },
+    "knowledgeEmbeddingModel": {
+      "value": "${KNOWLEDGE_EMBEDDING_MODEL=text-embedding-3-small}"
+    },
     "foundryAccountName": {
       "value": "${FOUNDRY_ACCOUNT_NAME=}"
     },
     "foundryProjectName": {
       "value": "${FOUNDRY_PROJECT_NAME=fiq-project}"
+    },
+    "skipRoleAssignments": {
+      "value": "${SKIP_ROLE_ASSIGNMENTS=false}"
     }
   }
 }
